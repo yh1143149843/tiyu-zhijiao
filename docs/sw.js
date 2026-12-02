@@ -1,21 +1,21 @@
-const CACHE = "tiyu-zhijiao-mobile-3";
-const FILES = ["./", "./index.html", "./style.css", "./app.js", "./cloud.js", "./materials.js", "./standards-data.js", "./app.webmanifest", "./icon-192.png", "./icon-512.png"];
+const CACHE = "tiyu-zhijiao-mobile-4";
+const ENTRY = "./index.html";
+const FILES = [ENTRY, "./style.css?v=4", "./app.js?v=4", "./cloud.js?v=4",
+  "./materials.js?v=4", "./standards-data.js?v=4", "./app.webmanifest", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)));
+  const requests = FILES.map(path => new Request(new URL(path, self.registration.scope), {cache:"reload"}));
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(requests)).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", event => {
-  event.waitUntil(caches.keys().then(keys => Promise.all(
-    keys.filter(key => key.startsWith("tiyu-zhijiao-mobile-") && key !== CACHE).map(key => caches.delete(key))
-  )).then(() => self.clients.claim()));
+  event.waitUntil(self.clients.claim());
 });
 self.addEventListener("fetch", event => {
-  if (event.request.method !== "GET" || !event.request.url.startsWith(self.registration.scope)) return;
+  const {request} = event;
+  if (request.method !== "GET" || !request.url.startsWith(self.registration.scope)) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
-    if (event.request.mode === "navigate") {
-      return await cache.match("./index.html") ?? fetch(event.request);
-    }
-    return await cache.match(event.request) ?? fetch(event.request);
+    if (request.mode === "navigate") return await cache.match(ENTRY) ?? fetch(request);
+    return await cache.match(request) ?? fetch(request);
   })());
 });

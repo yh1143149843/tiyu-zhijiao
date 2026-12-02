@@ -9,22 +9,27 @@
 <link rel="manifest" href="./app.webmanifest">
 <link rel="icon" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./icon-192.png">
-<link rel="stylesheet" href="./style.css">
-<script type="module" src="./app.js"></script>
+<link rel="stylesheet" href="./style.css?v=4">
+<script type="module" src="./app.js?v=4"></script>
 </head>
 <body>
 <main>
 <header class="hero"><div><p>体育教师工作台</p><h1>体育智教</h1></div><span id="connectivity" role="status">正在准备离线功能</span></header>
-<section id="home"><h2>工作台</h2><div class="workbench">
-<button class="tile" data-view="schedule"><strong>我的课表</strong><span>查看每日课程</span></button>
-<button class="tile" data-view="classes"><strong>我的班级</strong><span>管理班级和学生</span></button>
-<button class="tile" data-view="scores"><strong>成绩记录</strong><span>录入和查看测试成绩</span></button>
-<button class="tile" data-view="standards"><strong>国家体育标准</strong><span>按年级、性别和项目查分档</span></button>
-<button class="tile" data-view="materials"><strong>备课资料</strong><span>查教学设计、课件和学习任务单</span></button>
-<button class="tile" data-view="plan"><strong>教学计划</strong><span>按年月编写和查询</span></button>
-<button class="tile" data-view="summary"><strong>教学总结</strong><span>记录教学成果与反思</span></button>
-<button class="tile" data-view="settings"><strong>设置</strong><span>备份与联网同步</span></button>
+<section id="home" aria-labelledby="home-title">
+<h2 id="home-title">工作台</h2>
+<section class="workspace-group"><h3>日常教学</h3><div class="workbench">
+<button type="button" class="tile" data-view="schedule"><span class="tile-icon" aria-hidden="true">▤</span><span class="tile-arrow" aria-hidden="true">↗</span><strong>我的课表</strong><span class="tile-detail">查看每日课程</span></button>
+<button type="button" class="tile" data-view="classes"><span class="tile-icon" aria-hidden="true">◫</span><span class="tile-arrow" aria-hidden="true">↗</span><strong>我的班级</strong><span class="tile-detail">管理班级和学生</span></button>
+<button type="button" class="tile" data-view="scores"><span class="tile-icon" aria-hidden="true">▥</span><span class="tile-arrow" aria-hidden="true">↗</span><strong>成绩记录</strong><span class="tile-detail">录入和查看测试成绩</span></button>
 </div></section>
+<section class="workspace-group"><h3>教学与备课</h3><div class="workbench">
+<button type="button" class="tile" data-view="standards"><span class="tile-icon" aria-hidden="true">◎</span><span class="tile-arrow" aria-hidden="true">↗</span><strong>国家体育标准</strong><span class="tile-detail">查年级与项目评分线</span></button>
+<button type="button" class="tile" data-view="materials"><span class="tile-icon" aria-hidden="true">▧</span><span class="tile-arrow" aria-hidden="true">↗</span><strong>备课资料</strong><span class="tile-detail">教学设计、课件与任务单</span></button>
+<button type="button" class="tile" data-view="plan"><span class="tile-icon" aria-hidden="true">▱</span><span class="tile-arrow" aria-hidden="true">↗</span><strong>教学计划</strong><span class="tile-detail">编写和归档计划</span></button>
+<button type="button" class="tile" data-view="summary"><span class="tile-icon" aria-hidden="true">≡</span><span class="tile-arrow" aria-hidden="true">↗</span><strong>教学总结</strong><span class="tile-detail">记录成果与反思</span></button>
+</div></section>
+<button type="button" class="settings-tile" data-view="settings"><strong>设置</strong><span>备份与联网同步</span><span aria-hidden="true">›</span></button>
+</section>
 <section id="standards" hidden>
   <div class="section-heading"><h2>国家体育标准</h2></div>
   <p class="hint">《国家学生体质健康标准（2014 年修订）》评分查阅</p>

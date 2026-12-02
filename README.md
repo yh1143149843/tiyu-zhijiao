@@ -4,7 +4,7 @@
 
 ## 下载与手机入口
 
-- [Windows x64 安装包与 Android APK](https://github.com/yh1143149843/tiyu-zhijiao/releases/tag/v0.3.0)
+- [Windows x64 安装包与 Android APK](https://github.com/yh1143149843/tiyu-zhijiao/releases/latest)
 - [手机端 · 安卓 / iPhone](https://yh1143149843.github.io/tiyu-zhijiao/) · 首次联网打开，显示「离线可用」后即可断网使用。
 
 手机端可添加到主屏幕。工作台支持查课表、管理班级名单、录入原始成绩、按年级查询国家体育标准，以及查阅教学设计、翻阅课件和学习任务单。教学计划和教学总结可以离线新建、编辑、搜索和按年月归档。数据保留在当前手机，可用手机端 JSON 手动备份或迁移到另一台设备。Android 也可从 Release 下载 APK，iPhone 可用以上网页入口。
