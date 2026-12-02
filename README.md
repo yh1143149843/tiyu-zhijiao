@@ -2,6 +2,13 @@
 
 面向中小学体育教师的 Windows 离线工作台。支持导入周课表、管理班级名单、录入体测成绩、查询标准和浏览原创备课资源。
 
+## 下载与手机入口
+
+- [Windows x64 安装包](https://github.com/yh1143149843/tiyu-zhijiao/releases/tag/v0.1.0)
+- [手机端 · 安卓 / iPhone](https://yh1143149843.github.io/tiyu-zhijiao/) · 首次联网打开，显示「离线可用」后即可断网使用。
+
+手机端可添加到主屏幕，支持查课表、管理班级名单和离线录入原始成绩。数据保留在当前手机，可用手机端 JSON 手动备份或迁移到另一台设备。Windows 与手机端各自存储，暂无跨端同步。
+
 ## 安装与试用
 
 1. 在 Windows 10/11 x64 上运行 Release 提供的 `TiyuZhijiao-0.1.0-windows-x64-setup.exe`，完成后从开始菜单打开「体育智教」。
