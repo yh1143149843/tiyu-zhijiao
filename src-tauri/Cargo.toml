@@ -1,0 +1,37 @@
+[package]
+name = "tiyu-zhijiao"
+version = "0.1.0"
+description = "体育智教 - 中小学体育教师轻量化工作台"
+authors = ["tiyu-zhijiao"]
+edition = "2021"
+
+[lib]
+name = "tiyu_zhijiao_lib"
+# 桌面单机版只需 rlib;cdylib/staticlib 用于移动端/插件,且 GNU ld 无法处理
+# WebView2 高序数导出,故移除
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["custom-protocol"] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+csv = "1"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+encoding_rs = "0.8"
+base64 = "0.22"
+calamine = "0.26"
+getrandom = "0.3"
+quick-xml = "0.31"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "system-proxy", "socks"] }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

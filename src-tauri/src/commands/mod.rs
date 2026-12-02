@@ -1,0 +1,17 @@
+pub mod ai;
+pub mod ai_local;
+pub mod ai_web;
+pub mod ai_data;
+pub mod backup;
+pub mod classes;
+pub mod convert;
+pub mod convert_jobs;
+pub mod csv;
+pub mod items;
+pub mod schedule;
+pub mod scores;
+pub mod settings;
+pub mod standards;
+pub mod students;
+pub mod teacher;
+pub mod teaching;

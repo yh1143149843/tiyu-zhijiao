@@ -1,0 +1,92 @@
+use base64::{engine::general_purpose::STANDARD, Engine};
+use std::{fs, path::{Path, PathBuf}, process::{Command, Output}, time::{SystemTime, UNIX_EPOCH}};
+use tauri::AppHandle;
+use tauri_plugin_dialog::DialogExt;
+
+fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
+    let mut cmd = Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x08000000);
+    }
+    cmd
+}
+
+fn check(result: std::io::Result<Output>) -> Result<(), String> {
+    let result = result.map_err(|e| format!("无法启动转换程序：{e}"))?;
+    if result.status.success() { return Ok(()); }
+    let error = String::from_utf8_lossy(&result.stderr);
+    Err(format!("转换失败：{}", error.trim().chars().take(700).collect::<String>()))
+}
+
+fn convert(source: &Path, folder: &Path, kind: &str) -> Result<(), String> {
+    let stem = source.file_stem().ok_or("无法读取文件名")?;
+    let extension = source.extension().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
+    let target = folder.join(stem).with_extension(kind);
+    match (extension.as_str(), kind) {
+        ("pdf", "docx" | "xlsx" | "pptx" | "png") => {
+            let modules = std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+                .ok_or("找不到本机应用数据目录")?.join("TiyuZhijiao").join("conversion-python");
+            let script = include_str!("../../../scripts/convert_pdf.py");
+            let output = if kind == "png" { folder } else { &target };
+            check(command("python.exe").env("PYTHONPATH", modules).env("PYTHONUTF8", "1")
+                .args(["-c", script]).arg(source).arg(output).arg(kind).output())
+                .map_err(|error| format!("{error}。如缺少 PDF 工具，请运行 scripts/install_document_tools.ps1。"))?;
+        }
+        ("doc" | "docx" | "odt" | "xls" | "xlsx" | "ods" | "ppt" | "pptx" | "odp", "pdf") => {
+            let office = [
+                r"C:\Program Files\LibreOffice\program\soffice.com",
+                r"C:\Program Files (x86)\LibreOffice\program\soffice.com",
+            ].into_iter().find(|p| Path::new(p).is_file());
+            if let Some(office) = office {
+                let profile = reqwest::Url::from_directory_path(folder.join("lo-profile"))
+                    .map_err(|_| "无法创建 LibreOffice 转换环境")?;
+                let flag = format!("-env:UserInstallation={profile}");
+                check(command(office).arg(flag).args(["--headless", "--convert-to", "pdf", "--outdir"])
+                    .arg(folder).arg(source).output())?;
+                let _ = fs::remove_dir_all(folder.join("lo-profile"));
+            } else {
+                let script = include_str!("../../../scripts/office_to_pdf.ps1");
+                let bytes: Vec<_> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
+                check(command("powershell.exe").args(["-NoProfile", "-NonInteractive", "-STA", "-EncodedCommand"])
+                    .arg(STANDARD.encode(bytes)).env("TIYU_CONVERT_SOURCE", source)
+                    .env("TIYU_CONVERT_TARGET", &target).output())?;
+            }
+        }
+        _ => return Err("所选文件格式不支持此转换。".into()),
+    }
+    if (kind == "png" && fs::read_dir(folder).map_err(|e| e.to_string())?.next().is_none())
+        || (kind != "png" && !target.is_file())
+    {
+        return Err("转换程序没有生成输出文件。".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn convert_documents(app: AppHandle, sources: Vec<String>, kind: String) -> Result<Option<String>, String> {
+    if sources.is_empty() { return Ok(None); }
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(folder) = app.dialog().file().set_title("选择转换结果保存位置").blocking_pick_folder() else {
+            return Ok(None);
+        };
+        let folder = folder.into_path().map_err(|e| e.to_string())?;
+        let id = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e| e.to_string())?.as_millis();
+        let batch = folder.join(format!("体育智教转换-{id}"));
+        fs::create_dir(&batch).map_err(|e| e.to_string())?;
+        for (index, source) in sources.iter().enumerate() {
+            let path = fs::canonicalize(source).map_err(|e| e.to_string())?;
+            // Office automation expects standard Windows paths instead of verbatim paths.
+            let normalized = path.to_string_lossy();
+            let source = if let Some(unc) = normalized.strip_prefix(r"\\?\UNC\") {
+                PathBuf::from(format!(r"\\{unc}"))
+            } else { PathBuf::from(normalized.strip_prefix(r"\\?\").unwrap_or(&normalized)) };
+            let output = if sources.len() == 1 { batch.clone() } else { batch.join(format!("{:02}", index + 1)) };
+            if output != batch { fs::create_dir(&output).map_err(|e| e.to_string())?; }
+            convert(&source, &output, &kind)
+                .map_err(|e| format!("{}：{e}\n输出文件夹：{}", source.display(), batch.display()))?;
+        }
+        Ok(Some(batch.to_string_lossy().into_owned()))
+    }).await.map_err(|e| e.to_string())?
+}

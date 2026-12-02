@@ -1,0 +1,53 @@
+import NationalStandardsView from "../pages/NationalStandardsView.vue";
+import MaterialsView from "../pages/MaterialsView.vue";
+import { createRouter, createWebHashHistory } from "vue-router";
+import HomeView from "../pages/HomeView.vue";
+import ClassListView from "../pages/ClassListView.vue";
+import ClassDetailView from "../pages/ClassDetailView.vue";
+import StudentDetailView from "../pages/StudentDetailView.vue";
+import ScoresView from "../pages/ScoresView.vue";
+import SettingsView from "../pages/SettingsView.vue";
+import TeachingDocsView from "../pages/TeachingDocsView.vue";
+import TeacherProfileView from "../pages/TeacherProfileView.vue";
+import ScheduleView from "../pages/ScheduleView.vue";
+import AIChatView from "../pages/AIChatView.vue";
+import ConvertView from "../pages/ConvertView.vue";
+import PlaceholderView from "../pages/PlaceholderView.vue";
+
+// 桌面应用使用 hash 路由,打包后无需服务器配置
+const router = createRouter({
+  history: createWebHashHistory(),
+  routes: [
+    { path: "/", component: HomeView },
+    { path: "/classes", component: ClassListView },
+    { path: "/classes/:id", component: ClassDetailView },
+    { path: "/student/:id", component: StudentDetailView },
+    { path: "/scores", component: ScoresView },
+    { path: "/teaching-plans", component: TeachingDocsView, props: { kind: "plan", title: "教学计划" } },
+    { path: "/teaching-summaries", component: TeachingDocsView, props: { kind: "summary", title: "教学总结" } },
+    { path: "/teacher-profile", component: TeacherProfileView },
+    { path: "/schedule", component: ScheduleView },
+    { path: "/ai-assistant", component: AIChatView },
+    { path: "/national-standards", component: NationalStandardsView },
+    { path: "/materials", component: MaterialsView },
+    { path: "/convert", component: ConvertView },
+    {
+      path: "/electives",
+      component: PlaceholderView,
+      props: { title: "扬长课", desc: "排球等扬长课管理,规划中,后续版本开放" },
+    },
+    {
+      path: "/teams",
+      component: PlaceholderView,
+      props: { title: "训练队", desc: "篮球 / 排球 / 足球训练队管理,规划中,后续版本开放" },
+    },
+    {
+      path: "/analytics",
+      component: PlaceholderView,
+      props: { title: "数据中心", desc: "班级对比与简单报表,规划中,后续版本开放" },
+    },
+    { path: "/settings", component: SettingsView },
+  ],
+});
+
+export default router;

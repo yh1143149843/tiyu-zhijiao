@@ -1,0 +1,12 @@
+ALTER TABLE teacher_profile ADD COLUMN birth_date TEXT NOT NULL DEFAULT '';
+ALTER TABLE teacher_profile ADD COLUMN ethnicity TEXT NOT NULL DEFAULT '';
+ALTER TABLE teacher_profile ADD COLUMN hometown TEXT NOT NULL DEFAULT '';
+ALTER TABLE teacher_profile ADD COLUMN education TEXT NOT NULL DEFAULT '';
+ALTER TABLE teacher_profile ADD COLUMN degree TEXT NOT NULL DEFAULT '';
+ALTER TABLE teacher_profile ADD COLUMN teaching_stage TEXT NOT NULL DEFAULT '';
+ALTER TABLE teacher_profile ADD COLUMN job_title TEXT NOT NULL DEFAULT '';
+ALTER TABLE teacher_profile ADD COLUMN teaching_since TEXT NOT NULL DEFAULT '';
+ALTER TABLE teacher_profile ADD COLUMN research TEXT NOT NULL DEFAULT '';
+ALTER TABLE teacher_profile ADD COLUMN certificates TEXT NOT NULL DEFAULT '';
+ALTER TABLE teacher_profile ADD COLUMN experience TEXT NOT NULL DEFAULT '';
+ALTER TABLE teacher_profile ADD COLUMN specialties TEXT NOT NULL DEFAULT '';
