@@ -186,7 +186,7 @@ pub fn list_teaching_docs(
     let table = table_for(&kind)?;
     let conn = db.inner().0.lock().map_err(|e| e.to_string())?;
     let mut sql = format!(
-        "SELECT id, year, month, title, content, created_at FROM {table} WHERE 1=1"
+        "SELECT id, year, month, title, content, created_at FROM {table} WHERE sync_deleted = 0"
     );
     let mut cond: Vec<String> = Vec::new();
     let mut args: Vec<Box<dyn rusqlite::ToSql>> = Vec::new();
@@ -235,7 +235,7 @@ pub fn save_teaching_doc(
     if id > 0 {
         conn.execute(
             &format!(
-                "UPDATE {table} SET year = ?1, month = ?2, title = ?3, content = ?4 WHERE id = ?5"
+                "UPDATE {table} SET year = ?1, month = ?2, title = ?3, content = ?4, sync_updated = max(sync_updated + 1, {NOW_MS}) WHERE id = ?5 AND sync_deleted = 0"
             ),
             params![payload.year, payload.month, payload.title.trim(), payload.content, id],
         )
@@ -256,7 +256,7 @@ pub fn save_teaching_doc(
 fn fetch_doc(conn: &Connection, table: &str, id: i64) -> Result<TeachingDoc, String> {
     conn.query_row(
         &format!(
-            "SELECT id, year, month, title, content, created_at FROM {table} WHERE id = ?1"
+            "SELECT id, year, month, title, content, created_at FROM {table} WHERE id = ?1 AND sync_deleted = 0"
         ),
         params![id],
         |row| doc_from_row(row),
@@ -268,7 +268,75 @@ fn fetch_doc(conn: &Connection, table: &str, id: i64) -> Result<TeachingDoc, Str
 pub fn delete_teaching_doc(db: State<'_, Db>, kind: String, id: i64) -> Result<(), String> {
     let table = table_for(&kind)?;
     let conn = db.inner().0.lock().map_err(|e| e.to_string())?;
-    conn.execute(&format!("DELETE FROM {table} WHERE id = ?1"), params![id])
+    conn.execute(
+        &format!("UPDATE {table} SET sync_deleted = 1, sync_updated = max(sync_updated + 1, {NOW_MS}) WHERE id = ?1 AND sync_deleted = 0"),
+        params![id],
+    )
         .map_err(|e| e.to_string())?;
     Ok(())
+}
+
+const NOW_MS: &str = "CAST((julianday('now')-2440587.5)*86400000 AS INTEGER)";
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncTeachingDoc {
+    id: String,
+    kind: String,
+    year: i64,
+    month: i64,
+    title: String,
+    content: String,
+    updated_at: i64,
+    deleted: bool,
+}
+
+#[tauri::command]
+pub fn sync_export_teaching(db: State<'_, Db>) -> Result<Vec<SyncTeachingDoc>, String> {
+    let conn = db.inner().0.lock().map_err(|e| e.to_string())?;
+    let mut docs = Vec::new();
+    for kind in [KIND_PLAN, KIND_SUMMARY] {
+        let table = table_for(kind)?;
+        let mut statement = conn.prepare(&format!(
+            "SELECT sync_id, year, month, title, content, sync_updated, sync_deleted FROM {table}"
+        )).map_err(|e| e.to_string())?;
+        let rows = statement.query_map([], |row| {
+            let deleted: bool = row.get(6)?;
+            Ok(SyncTeachingDoc {
+                id: row.get(0)?, kind: kind.into(), year: row.get(1)?, month: row.get(2)?,
+                title: row.get(3)?, content: if deleted { String::new() } else { row.get(4)? },
+                updated_at: row.get(5)?, deleted,
+            })
+        }).map_err(|e| e.to_string())?;
+        for row in rows {
+            docs.push(row.map_err(|e| e.to_string())?);
+        }
+    }
+    Ok(docs)
+}
+
+#[tauri::command]
+pub fn sync_import_teaching(db: State<'_, Db>, docs: Vec<SyncTeachingDoc>) -> Result<usize, String> {
+    let mut conn = db.inner().0.lock().map_err(|e| e.to_string())?;
+    let tx = conn.transaction().map_err(|e| e.to_string())?;
+    let mut count = 0;
+    for doc in docs {
+        let table = table_for(&doc.kind)?;
+        if doc.id.len() != 32 || !doc.id.bytes().all(|b| b.is_ascii_hexdigit())
+            || !(0..=12).contains(&doc.month) || !(1..=9999).contains(&doc.year)
+            || doc.title.trim().is_empty() || doc.updated_at < 0 {
+            return Err("教学文档数据格式有误".into());
+        }
+        count += tx.execute(&format!(
+            "INSERT INTO {table}(sync_id, year, month, title, content, sync_updated, sync_deleted)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT(sync_id) DO UPDATE SET year=excluded.year, month=excluded.month,
+                 title=excluded.title, content=CASE WHEN excluded.sync_deleted THEN {table}.content ELSE excluded.content END,
+                 sync_updated=excluded.sync_updated, sync_deleted=excluded.sync_deleted
+             WHERE excluded.sync_updated > {table}.sync_updated"
+        ), params![doc.id, doc.year, doc.month, doc.title, doc.content, doc.updated_at, doc.deleted])
+        .map_err(|e| e.to_string())?;
+    }
+    tx.commit().map_err(|e| e.to_string())?;
+    Ok(count)
 }

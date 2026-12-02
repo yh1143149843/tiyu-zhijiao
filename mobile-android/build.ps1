@@ -16,7 +16,7 @@ function Run([string]$program,[string[]]$params) {
   if ($LASTEXITCODE -ne 0) { throw "$program failed with exit $LASTEXITCODE" }
 }
 try {
-  foreach($name in 'index.html','app.js','cloud.js','style.css','app.webmanifest','icon-192.png','icon-512.png') {
+  foreach($name in 'index.html','app.js','cloud.js','materials.js','standards-data.js','style.css','app.webmanifest','icon-192.png','icon-512.png') {
     Copy-Item -LiteralPath (Join-Path "$repo/docs" $name) -Destination "$work/assets"
   }
   Copy-Item -LiteralPath "$repo/docs/icon-192.png" -Destination "$work/res/drawable/app_icon.png"

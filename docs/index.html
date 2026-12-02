@@ -15,7 +15,44 @@
 <body>
 <main>
 <header class="hero"><div><p>体育教师工作台</p><h1>体育智教</h1></div><span id="connectivity" role="status">正在准备离线功能</span></header>
-<section id="schedule">
+<section id="home"><h2>工作台</h2><div class="workbench">
+<button class="tile" data-view="schedule"><strong>我的课表</strong><span>查看每日课程</span></button>
+<button class="tile" data-view="classes"><strong>我的班级</strong><span>管理班级和学生</span></button>
+<button class="tile" data-view="scores"><strong>成绩记录</strong><span>录入和查看测试成绩</span></button>
+<button class="tile" data-view="standards"><strong>国家体育标准</strong><span>按年级、性别和项目查分档</span></button>
+<button class="tile" data-view="materials"><strong>备课资料</strong><span>查教学设计、课件和学习任务单</span></button>
+<button class="tile" data-view="plan"><strong>教学计划</strong><span>按年月编写和查询</span></button>
+<button class="tile" data-view="summary"><strong>教学总结</strong><span>记录教学成果与反思</span></button>
+<button class="tile" data-view="settings"><strong>设置</strong><span>备份与联网同步</span></button>
+</div></section>
+<section id="standards" hidden>
+  <div class="section-heading"><h2>国家体育标准</h2></div>
+  <p class="hint">《国家学生体质健康标准（2014 年修订）》评分查阅</p>
+  <div class="fields"><label>年级<select id="standard-grade"></select></label><label>性别<select id="standard-gender"></select></label></div>
+  <label>测试项目<select id="standard-item"></select></label>
+  <table class="standard-table"><thead><tr><th scope="col">得分</th><th scope="col" id="standard-unit">达标线</th></tr></thead><tbody id="standard-rows"></tbody></table>
+</section>
+<section id="materials" hidden>
+  <div class="section-heading"><h2>备课资料</h2></div>
+  <div class="fields"><label>学段<select id="material-stage"><option>小学</option></select></label><label>学科<select id="material-subject"><option>体育</option></select></label>
+  <label>教材类型<select id="material-edition"></select></label><label>年级水平<select id="material-level"></select></label></div>
+  <label>搜索主题<input id="material-search" type="search" placeholder="例如：跳绳"></label>
+  <p class="hint">内置备课范例可离线查看。<a href="https://scjydsj.scbdc.edu.cn/ta/ai/iframe/material" rel="noopener">四川 AI 助教原站</a></p>
+  <div id="material-list" class="records"></div>
+  <dialog id="material-preview" aria-labelledby="material-title"><div class="section-heading"><h3 id="material-title"></h3><button type="button" id="material-close" class="soft">关闭</button></div><div id="material-content"></div><div class="actions" id="slide-actions" hidden><button id="previous-slide" class="soft">上一页</button><button id="next-slide" class="soft">下一页</button></div></dialog>
+</section>
+<section id="teaching" hidden>
+  <div class="section-heading"><h2 id="teaching-title">教学计划</h2><button id="new-teaching" class="soft">新建</button></div>
+  <div class="fields"><label>归档年份<select id="teaching-year"></select></label><label>搜索<input id="teaching-search" type="search" placeholder="标题或正文"></label></div>
+  <form id="teaching-form" hidden>
+    <div class="fields"><label>年份<input name="year" type="number" min="1" max="9999" required></label><label>月份<select name="month"></select></label></div>
+    <label>标题<input name="title" required></label>
+    <label>正文<textarea name="content" rows="8"></textarea></label>
+    <div class="actions"><button type="submit">保存</button><button type="button" id="close-teaching" class="soft">取消</button></div>
+  </form>
+  <div id="teaching-records" class="records"></div>
+</section>
+<section id="schedule" hidden>
   <div class="section-heading"><h2>我的课表</h2><button data-panel="slot-form" class="soft">添加课程</button></div>
   <div id="days" class="days" aria-label="星期"></div>
   <div id="slots" class="records"></div>
@@ -64,13 +101,15 @@
     </form>
     <p id="cloud-status" role="status">需配置同步项目，离线使用无需登录。</p>
     <div id="cloud-actions" class="actions" hidden><button id="cloud-read" class="soft">检查云端</button><button id="cloud-download" class="soft">下载到本机</button><button id="cloud-upload">上传本机快照</button></div>
+    <p>教学文档按每篇的最近保存时间合并正文和删除记录。设备时间请保持一致。</p>
+    <div id="teaching-cloud-actions" class="actions" hidden><button id="teaching-download" class="soft">下载教学文档</button><button id="teaching-upload">上传教学文档</button></div>
   </div>
   <div class="info"><h3>Windows 版</h3><p>使用支持同步的 Windows 版和同一账号，可手动交换课表、班级和成绩快照。</p><a href="https://github.com/yh1143149843/tiyu-zhijiao/releases/latest">查看 Windows 安装包</a></div>
 </section>
 <div id="notice" role="status" aria-live="polite"></div>
 </main>
 <nav aria-label="工作台导航"><div>
-<button data-view="schedule" aria-current="page">课表</button><button data-view="classes">班级</button><button data-view="scores">成绩</button><button data-view="settings">设置</button>
+<button data-view="home" aria-current="page">工作台</button><button data-view="schedule">课表</button><button data-view="classes">班级</button><button data-view="scores">成绩</button><button data-view="settings">设置</button>
 </div></nav>
 </body>
 </html>

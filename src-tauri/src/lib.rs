@@ -103,6 +103,8 @@ pub fn run() {
             commands::convert_jobs::convert_documents,
             commands::backup::export_backup,
             commands::backup::import_backup,
+            commands::teaching::sync_export_teaching,
+            commands::teaching::sync_import_teaching,
             commands::teaching::list_teaching_docs,
             commands::teaching::save_teaching_doc,
             commands::teaching::delete_teaching_doc,

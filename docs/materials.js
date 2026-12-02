@@ -1,21 +1,6 @@
-export interface Lesson {
-  title: string;
-  level: string;
-  edition: string;
-  goal: string;
-  setup: string;
-  warmup: string;
-  practice: string;
-  challenge: string;
-  safety: string;
-  check: string;
-  task: string;
-  reflection: string;
-}
-
 export const levels = ["一至二年级 · 水平一", "三至四年级 · 水平二", "五至六年级 · 水平三"];
 
-export const lessons: Lesson[] = [
+export const lessons = [
   {
     title: "跳绳 · 单摇起步", level: levels[0], edition: "人教版",
     goal: "能用手腕摇绳、双脚轻落地，完成连续三次单摇，或做到按节拍完成摇绳并过绳。",
@@ -89,3 +74,29 @@ export const lessons: Lesson[] = [
     reflection: "我把支撑脚放在哪里时，传球最准确？怎样让接球后的下一步更容易？",
   },
 ];
+
+export function sections(lesson, kind) {
+  if (kind === "课件") return [
+    { title: "今天的目标", body: lesson.goal },
+    { title: "准备活动", body: lesson.warmup },
+    { title: "看示范 · 动手练", body: lesson.practice },
+    { title: "挑战与安全", body: lesson.challenge + "\n\n" + lesson.safety },
+    { title: "回顾与评价", body: lesson.check + "\n\n" + lesson.reflection },
+  ];
+  if (kind === "学习任务单") return [
+    { title: "个人信息", body: "班级：__________    姓名：__________    日期：__________" },
+    { title: "学习目标", body: lesson.goal },
+    { title: "实践任务", body: lesson.task },
+    { title: "我的练习记录", body: "第 1 轮：________________\n第 2 轮：________________\n第 3 轮：________________\n同伴建议：____________________________" },
+    { title: "课后反思", body: lesson.reflection + "\n\n________________________________________\n________________________________________" },
+  ];
+  return [
+    { title: "学习目标", body: lesson.goal },
+    { title: "场地、器材与分组", body: lesson.setup },
+    { title: "准备活动 · 约 7 分钟", body: lesson.warmup },
+    { title: "技能学习 · 约 18 分钟", body: lesson.practice },
+    { title: "分层挑战 · 约 10 分钟", body: lesson.challenge },
+    { title: "整理与反馈 · 约 5 分钟", body: "组织学生慢走和放松，再用一个动作要点完成自评。\n" + lesson.check },
+    { title: "安全与组织", body: lesson.safety },
+  ];
+}

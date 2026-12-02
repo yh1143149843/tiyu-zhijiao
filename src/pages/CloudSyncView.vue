@@ -2,7 +2,7 @@
 import { ref } from "vue";
 import { NAlert, NButton, NCard, NInput, NSpace, useDialog } from "naive-ui";
 import { invoke } from "@tauri-apps/api/core";
-import { connectCloud } from "../../docs/cloud.js";
+import { connectCloud, mergeTeaching, type TeachingRecord } from "../../docs/cloud.js";
 
 type Snapshot = { version:number; classes:unknown[]; students:unknown[]; slots:unknown[]; scores:unknown[] };
 type Remote = { revision:number; payload:Snapshot; updated_at:string };
@@ -63,6 +63,20 @@ function download() {
     status.value = "已应用 " + count + " 条记录。";
   }) });
 }
+function exchangeTeaching(uploading: boolean) {
+  return run(async () => {
+    const cloudDocs = await client.readTeaching();
+    const local = await invoke<TeachingRecord[]>("sync_export_teaching");
+    const merged = mergeTeaching(local, cloudDocs?.payload.documents ?? []);
+    if (uploading) {
+      await client.writeTeaching(cloudDocs?.revision ?? 0, merged);
+      status.value = "教学文档已上传。";
+    } else {
+      const count = await invoke<number>("sync_import_teaching", { docs:merged });
+      status.value = "已更新 " + count + " 条教学文档。";
+    }
+  });
+}
 </script>
 
 <template>
@@ -85,6 +99,13 @@ function download() {
         <n-button :disabled="busy" @click="download">下载到本机</n-button>
         <n-button type="primary" :disabled="busy" @click="upload">上传本机快照</n-button>
       </n-space>
+      <template v-if="loggedIn">
+        <p>教学文档按每篇的最近保存时间合并正文和删除记录。设备时间请保持一致。</p>
+        <n-space>
+          <n-button :disabled="busy" @click="exchangeTeaching(false)">下载教学文档</n-button>
+          <n-button type="primary" :disabled="busy" @click="exchangeTeaching(true)">上传教学文档</n-button>
+        </n-space>
+      </template>
     </n-card>
   </main>
 </template>

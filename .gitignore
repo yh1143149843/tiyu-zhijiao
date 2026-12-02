@@ -12,3 +12,4 @@ src-tauri/gen/
 *.jks
 *.p12
 *signing-password*
+/supabase/.temp/

@@ -1,4 +1,6 @@
-import { connectCloud } from "./cloud.js";
+import { connectCloud, mergeTeaching, validTeaching } from "./cloud.js";
+import { levels, lessons, sections } from "./materials.js";
+import { standards } from "./standards-data.js";
 const KEY = "tiyu-zhijiao-mobile-data-v1";
 const days = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 const items = { "跳绳": "次", "50米跑": "秒", "坐位体前屈": "厘米", "立定跳远": "厘米", "肺活量": "毫升", "仰卧起坐": "次" };
@@ -7,6 +9,7 @@ const $ = id => document.getElementById(id);
 const slotForm = $("slot-form"), classForm = $("class-form"), studentForm = $("student-form"), scoreForm = $("score-form");
 const field = (form, name) => form.elements.namedItem(name);
 let state = empty();
+let teachingKind = "plan";
 let day = ((new Date().getDay() + 6) % 7) + 1;
 let classId = "";
 let editingSlot = null;
@@ -19,6 +22,7 @@ function valid(data) {
   const integer = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
   const unique = (rows, key) => new Set(rows.map(key)).size === rows.length;
   if (!data || data.version !== 1 || !["slots", "classes", "students", "scores"].every(key => Array.isArray(data[key]) && data[key].length <= 20000)) return false;
+  if (data.documents !== undefined && !validTeaching(data.documents)) return false;
   if (!data.classes.every(row => row && string(row.id, 80) && string(row.name, 45)) || !unique(data.classes, row => row.id)) return false;
   const classIds = new Set(data.classes.map(row => row.id));
   if (!data.students.every(row => row && string(row.id, 80) && classIds.has(row.classId) && string(row.name, 45) && string(row.number, 30))
@@ -41,6 +45,7 @@ function save(next, message) {
   catch { notify("本机保存失败，请检查浏览器存储空间。"); return false; }
   state = next;
   draw();
+  drawTeaching();
   notify(message);
   return true;
 }
@@ -58,7 +63,7 @@ function button(text, handler) {
 }
 function options(select, rows, selected = "") {
   select.replaceChildren(...rows.map(([value, title]) => new Option(title, value)));
-  if (rows.some(([value]) => value === selected)) select.value = selected;
+  if (rows.some(([value]) => String(value) === String(selected))) select.value = selected;
 }
 function entry(title, detail, left, right) {
   const result = node("article", "", "record");
@@ -197,9 +202,21 @@ document.querySelectorAll("[data-panel]").forEach(control => {
 document.querySelectorAll("[data-close]").forEach(control => control.onclick = () => { $(control.dataset.close).hidden = true; });
 document.querySelectorAll("[data-view]").forEach(control => {
   control.onclick = () => {
-    document.querySelectorAll("[data-view]").forEach(element => {
-      $(element.dataset.view).hidden = element !== control;
-      if (element === control) element.setAttribute("aria-current", "page");
+    const view = control.dataset.view;
+    const isTeaching = ["plan","summary"].includes(view);
+    if (isTeaching) {
+      teachingKind = view;
+      $("teaching-title").textContent = view === "plan" ? "教学计划" : "教学总结";
+      $("teaching-form").hidden = true;
+      $("teaching-year").value = "";
+      $("teaching-search").value = "";
+      drawTeaching();
+    }
+    document.querySelectorAll("main > section").forEach(section => {
+      section.hidden = section.id !== (isTeaching ? "teaching" : view);
+    });
+    document.querySelectorAll("nav [data-view]").forEach(element => {
+      if (element.dataset.view === view) element.setAttribute("aria-current", "page");
       else element.removeAttribute("aria-current");
     });
     window.scrollTo(0,0);
@@ -235,7 +252,7 @@ $("demo").onclick = () => {
   demo.slots = [{day:1,period:2,subject:"体育",detail:"演示二年级一班 · 08:30"}];
   demo.scores = [{studentId:"demo-student",item:"跳绳",date:localDate(),value:85,round:1}];
   day = 1;
-  save(demo, "已载入虚构示例");
+  save({...demo, documents:state.documents ?? []}, "已载入虚构示例");
 };
 let cloud;
 let remote;
@@ -245,13 +262,13 @@ async function cloudAction(action) {
   if (cloudBusy) return;
   cloudBusy = true;
   Array.from($("cloud-form").elements).forEach(item => item.disabled = true);
-  $("cloud-actions").querySelectorAll("button").forEach(item => item.disabled = true);
+  document.querySelectorAll("#cloud-actions button, #teaching-cloud-actions button").forEach(item => item.disabled = true);
   try { await action(); }
   catch (error) { $("cloud-status").textContent = String(error.message || error); }
   finally {
     cloudBusy = false;
     Array.from($("cloud-form").elements).forEach(item => item.disabled = false);
-    $("cloud-actions").querySelectorAll("button").forEach(item => item.disabled = false);
+    document.querySelectorAll("#cloud-actions button, #teaching-cloud-actions button").forEach(item => item.disabled = false);
   }
 }
 async function cloudRead() {
@@ -270,25 +287,170 @@ $("cloud-form").onsubmit = event => {
     remote = null;
     cloudKnown = false;
     $("cloud-actions").hidden = true;
+    $("teaching-cloud-actions").hidden = true;
     const connection = connectCloud(input.get("project"),input.get("key"));
     await connection.login(input.get("email"),input.get("password"));
     cloud = connection;
     await cloudRead();
     $("cloud-actions").hidden = false;
+    $("teaching-cloud-actions").hidden = false;
   });
 };
 $("cloud-read").onclick = () => void cloudAction(cloudRead);
 $("cloud-download").onclick = () => void cloudAction(async () => {
   if (!remote || !cloudKnown) throw new Error("请先检查云端。");
-  if (confirm("下载将替换本机同类数据。请先导出本机备份。确定下载？")) save(remote.payload, "云端数据已保存到本机");
+  if (confirm("下载将替换本机同类数据。请先导出本机备份。确定下载？")) save({...remote.payload, documents:state.documents ?? []}, "云端数据已保存到本机");
 });
 $("cloud-upload").onclick = () => void cloudAction(async () => {
   if (!cloudKnown) throw new Error("请先检查云端。");
   if (remote && !confirm("上传会用本机数据替换云端快照。确定上传？")) return;
-  await cloud.write(remote?.revision ?? 0,state);
+  const { version, slots, classes, students, scores } = state;
+  await cloud.write(remote?.revision ?? 0,{version, slots, classes, students, scores});
   await cloudRead();
   notify("本机数据已上传");
 });
+$("teaching-upload").onclick = () => void cloudAction(async () => {
+  const entry = await cloud.readTeaching();
+  const merged = mergeTeaching(state.documents ?? [], entry?.payload.documents ?? []);
+  await cloud.writeTeaching(entry?.revision ?? 0, merged);
+  $("cloud-status").textContent = "教学文档已上传。";
+});
+$("teaching-download").onclick = () => void cloudAction(async () => {
+  const entry = await cloud.readTeaching();
+  const merged = mergeTeaching(state.documents ?? [], entry?.payload.documents ?? []);
+  if (save({...state, documents:merged}, "教学文档已下载并合并")) {
+    $("teaching-form").hidden = true;
+    $("cloud-status").textContent = "教学文档已下载并合并。";
+  }
+});
+const gradeOrder = ["一年级","二年级","三年级","四年级","五年级","六年级","初一","初二","初三","高一","高二","高三"];
+const gradeSelect = $("standard-grade");
+const genderSelect = $("standard-gender");
+const itemSelect = $("standard-item");
+options(gradeSelect, gradeOrder.map(grade => [grade,grade]), gradeOrder[0]);
+options(genderSelect, [["男","男"],["女","女"]], "男");
+function drawStandards() {
+  const group = standards[gradeSelect.value]?.[genderSelect.value] ?? {};
+  const names = Object.keys(group);
+  options(itemSelect, names.map(name => [name,name]), names.includes(itemSelect.value) ? itemSelect.value : names[0]);
+  const [unit,direction,thresholds] = group[itemSelect.value] ?? ["","",[]];
+  $("standard-unit").textContent = unit ? "达标线（" + unit + "）" : "达标线";
+  $("standard-rows").replaceChildren(...thresholds.map(([score,threshold,low]) => {
+    const row = node("tr");
+    const label = node("th", score);
+    label.scope = "row";
+    const value = low != null && threshold != null ? low + "～" + threshold : low != null ? "≥ " + low : (direction === "down" || direction === "range" ? "≤ " : "≥ ") + threshold;
+    row.append(label,node("td",value));
+    return row;
+  }));
+}
+gradeSelect.onchange = genderSelect.onchange = itemSelect.onchange = drawStandards;
+drawStandards();
+
+const editionSelect = $("material-edition"), levelSelect = $("material-level");
+const filterOptions = names => [["","全部"], ...names.map(name => [name,name])];
+options(editionSelect, filterOptions([...new Set(lessons.map(lesson => lesson.edition))]));
+options(levelSelect, filterOptions(levels));
+const preview = $("material-preview");
+let activeSections = [];
+let slideIndex = 0;
+let slideMode = false;
+function drawPreview() {
+  const visible = slideMode ? [activeSections[slideIndex]] : activeSections;
+  $("material-content").replaceChildren(...visible.map(section => {
+    const card = node("section", "", "resource-section");
+    card.append(node("h3", section.title), node("p", section.body, "resource-body"));
+    return card;
+  }));
+  $("slide-actions").hidden = !slideMode;
+  $("previous-slide").disabled = slideIndex === 0;
+  $("next-slide").disabled = slideIndex === activeSections.length - 1;
+}
+function openMaterial(lesson, kind) {
+  activeSections = sections(lesson, kind);
+  slideMode = kind === "课件";
+  slideIndex = 0;
+  $("material-title").textContent = lesson.title + " · " + kind;
+  drawPreview();
+  preview.showModal();
+}
+$("material-close").onclick = () => preview.close();
+$("previous-slide").onclick = () => { slideIndex--; drawPreview(); };
+$("next-slide").onclick = () => { slideIndex++; drawPreview(); };
+function drawMaterials() {
+  const query = $("material-search").value.trim();
+  const visible = lessons.filter(lesson =>
+    (!editionSelect.value || editionSelect.value === lesson.edition) &&
+    (!levelSelect.value || levelSelect.value === lesson.level) &&
+    (!query || [lesson.title,lesson.goal,lesson.practice].join(" ").includes(query))
+  );
+  list("material-list", visible.map(lesson => {
+    const card = node("article", "", "info");
+    const controls = node("div", "", "actions");
+    for (const kind of ["教学设计","课件","学习任务单"]) controls.append(button(kind, () => openMaterial(lesson, kind)));
+    card.append(node("h3",lesson.title),node("p",lesson.edition + " · " + lesson.level),controls);
+    return card;
+  }), "没有符合条件的资料。");
+}
+editionSelect.onchange = levelSelect.onchange = $("material-search").oninput = drawMaterials;
+drawMaterials();
+
+const teachingForm = $("teaching-form");
+const yearFilter = $("teaching-year");
+const teachingSearch = $("teaching-search");
+let editingDoc;
+options(field(teachingForm,"month"), [["0","全年"], ...Array.from({length:12}, (_,i) => [i+1,(i+1)+"月"])]);
+function editTeaching(doc) {
+  editingDoc = doc;
+  const today = new Date();
+  field(teachingForm,"year").value = doc?.year ?? today.getFullYear();
+  field(teachingForm,"month").value = doc?.month ?? today.getMonth()+1;
+  field(teachingForm,"title").value = doc?.title ?? "";
+  field(teachingForm,"content").value = doc?.content ?? "";
+  openForm(teachingForm);
+  field(teachingForm,"title").focus();
+}
+function drawTeaching() {
+  const current = (state.documents ?? []).filter(doc => doc.kind === teachingKind && !doc.deleted);
+  const years = [...new Set(current.map(doc => doc.year))].sort((a,b) => b-a);
+  options(yearFilter, filterOptions(years), yearFilter.value);
+  const query = teachingSearch.value.trim().toLowerCase();
+  const visible = current.filter(doc => (!yearFilter.value || Number(yearFilter.value) === doc.year) &&
+    (!query || (doc.title + " " + doc.content).toLowerCase().includes(query)))
+    .sort((a,b) => b.year-a.year || b.month-a.month || b.updatedAt-a.updatedAt);
+  list("teaching-records", visible.map(doc => {
+    const card = node("article", "", "info");
+    const details = node("details");
+    details.append(node("summary", doc.title), node("p", doc.content || "暂无正文。", "teaching-body"));
+    const controls = node("div", "", "actions");
+    controls.append(button("编辑", () => editTeaching(doc)), button("删除", () => {
+      if (!confirm("删除「" + doc.title + "」？删除记录会在同步时传到其他设备。")) return;
+      const removed = {...doc, deleted:true, content:"", updatedAt:Math.max(Date.now(),doc.updatedAt+1)};
+      if (save({...state, documents:replace(state.documents, removed, (a,b) => a.kind === b.kind && a.id === b.id)}, "已删除")) {
+        teachingForm.hidden = true;
+      }
+    }));
+    card.append(node("p", doc.year + "年" + (doc.month ? doc.month + "月" : " · 全年")), details, controls);
+    return card;
+  }), "暂无符合条件的文档。");
+}
+yearFilter.onchange = teachingSearch.oninput = drawTeaching;
+$("new-teaching").onclick = () => editTeaching();
+$("close-teaching").onclick = () => { teachingForm.hidden = true; };
+teachingForm.onsubmit = event => {
+  event.preventDefault();
+  const {year,month,title} = values(teachingForm);
+  const content = field(teachingForm,"content").value;
+  if (!title) { notify("请填写标题。"); return; }
+  const doc = {
+    id:editingDoc?.id ?? crypto.randomUUID().replaceAll("-",""), kind:teachingKind,
+    year:Number(year),month:Number(month),title,content,deleted:false,
+    updatedAt:Math.max(Date.now(),(editingDoc?.updatedAt ?? 0)+1),
+  };
+  if (save({...state, documents:replace(state.documents ?? [], doc, (a,b) => a.kind === b.kind && a.id === b.id)}, "教学文档已保存")) {
+    teachingForm.hidden = true;
+  }
+};
 function connectivity() {
   $("connectivity").textContent = offlineReady ? (navigator.onLine ? "离线可用" : "离线模式") : "离线尚未就绪";
 }
@@ -306,6 +468,7 @@ $("install").onclick = async () => {
   $("install").hidden = true;
 };
 draw();
+drawTeaching();
 if (window.TiyuAndroid) { offlineReady = true; connectivity(); }
 else if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").then(() => navigator.serviceWorker.ready)
