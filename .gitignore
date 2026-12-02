@@ -8,3 +8,7 @@ src-tauri/gen/
 *.sqlite*
 *.log
 *.local
+*.apk
+*.jks
+*.p12
+*signing-password*

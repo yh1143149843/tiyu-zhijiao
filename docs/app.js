@@ -1,3 +1,4 @@
+import { connectCloud } from "./cloud.js";
 const KEY = "tiyu-zhijiao-mobile-data-v1";
 const days = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 const items = { "跳绳": "次", "50米跑": "秒", "坐位体前屈": "厘米", "立定跳远": "厘米", "肺活量": "毫升", "仰卧起坐": "次" };
@@ -205,7 +206,9 @@ document.querySelectorAll("[data-view]").forEach(control => {
   };
 });
 $("backup").onclick = () => {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(state,null,2)], {type:"application/json"}));
+  const contents = JSON.stringify(state,null,2);
+  if (window.TiyuAndroid) { window.TiyuAndroid.saveBackup(contents); return; }
+  const url = URL.createObjectURL(new Blob([contents], {type:"application/json"}));
   const link = node("a");
   link.href = url;
   link.download = "体育智教-手机端备份-" + localDate() + ".json";
@@ -234,6 +237,58 @@ $("demo").onclick = () => {
   day = 1;
   save(demo, "已载入虚构示例");
 };
+let cloud;
+let remote;
+let cloudKnown = false;
+let cloudBusy = false;
+async function cloudAction(action) {
+  if (cloudBusy) return;
+  cloudBusy = true;
+  Array.from($("cloud-form").elements).forEach(item => item.disabled = true);
+  $("cloud-actions").querySelectorAll("button").forEach(item => item.disabled = true);
+  try { await action(); }
+  catch (error) { $("cloud-status").textContent = String(error.message || error); }
+  finally {
+    cloudBusy = false;
+    Array.from($("cloud-form").elements).forEach(item => item.disabled = false);
+    $("cloud-actions").querySelectorAll("button").forEach(item => item.disabled = false);
+  }
+}
+async function cloudRead() {
+  remote = await cloud.read();
+  if (remote && !valid(remote.payload)) throw new Error("云端记录格式不适用当前版本。");
+  cloudKnown = true;
+  $("cloud-status").textContent = remote ? "云端版本 " + remote.revision + "，" + remote.payload.scores.length + " 条成绩。" : "云端为空，可上传本机数据。";
+}
+$("cloud-form").onsubmit = event => {
+  event.preventDefault();
+  const form = $("cloud-form");
+  const input = new FormData(form);
+  field(form,"password").value = "";
+  void cloudAction(async () => {
+    cloud = null;
+    remote = null;
+    cloudKnown = false;
+    $("cloud-actions").hidden = true;
+    const connection = connectCloud(input.get("project"),input.get("key"));
+    await connection.login(input.get("email"),input.get("password"));
+    cloud = connection;
+    await cloudRead();
+    $("cloud-actions").hidden = false;
+  });
+};
+$("cloud-read").onclick = () => void cloudAction(cloudRead);
+$("cloud-download").onclick = () => void cloudAction(async () => {
+  if (!remote || !cloudKnown) throw new Error("请先检查云端。");
+  if (confirm("下载将替换本机同类数据。请先导出本机备份。确定下载？")) save(remote.payload, "云端数据已保存到本机");
+});
+$("cloud-upload").onclick = () => void cloudAction(async () => {
+  if (!cloudKnown) throw new Error("请先检查云端。");
+  if (remote && !confirm("上传会用本机数据替换云端快照。确定上传？")) return;
+  await cloud.write(remote?.revision ?? 0,state);
+  await cloudRead();
+  notify("本机数据已上传");
+});
 function connectivity() {
   $("connectivity").textContent = offlineReady ? (navigator.onLine ? "离线可用" : "离线模式") : "离线尚未就绪";
 }
@@ -251,7 +306,8 @@ $("install").onclick = async () => {
   $("install").hidden = true;
 };
 draw();
-if ("serviceWorker" in navigator) {
+if (window.TiyuAndroid) { offlineReady = true; connectivity(); }
+else if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("./sw.js").then(() => navigator.serviceWorker.ready)
     .then(() => { offlineReady = true; connectivity(); }).catch(connectivity);
 } else connectivity();

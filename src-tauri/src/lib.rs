@@ -135,6 +135,8 @@ pub fn run() {
             commands::ai::save_ai_config,
             commands::ai::ai_chat,
             commands::ai::open_ai_source,
+            commands::sync_snapshot::sync_export,
+            commands::sync_snapshot::sync_import,
             commands::ai::ai_diagnose,
         ])
         .build(tauri::generate_context!())

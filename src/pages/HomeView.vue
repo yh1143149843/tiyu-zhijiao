@@ -21,6 +21,7 @@ const cardMap: Record<
   "/analytics": { to: "/analytics", title: "数据中心", desc: "班级对比与简单报表", tag: "规划中", type: "default" },
   "/ai-assistant": { to: "/ai-assistant", title: "AI 助手", desc: "免费本机对话 · 联网 · 查询工作台", tag: "智能", type: "warning" },
   "/national-standards": { to: "/national-standards", title: "国家体育标准", desc: "按年级查看体测评分", tag: "标准", type: "success" },
+  "/cloud-sync": { to: "/cloud-sync", title: "联网同步", desc: "用账号同步本机课表与成绩", tag: "数据", type: "info" },
   "/materials": { to: "/materials", title: "备课资料", desc: "体育教案模板与资源入口", tag: "教学", type: "info" },
   "/convert": { to: "/convert", title: "文档转换", desc: "图片 / PDF / 文字 / 表格转换", tag: "工具", type: "info" },
   "/settings": { to: "/settings", title: "设置", desc: "项目库、导航排序、备份与恢复", tag: "基础", type: "info" },

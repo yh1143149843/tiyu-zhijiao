@@ -12,6 +12,7 @@ pub mod schedule;
 pub mod scores;
 pub mod settings;
 pub mod standards;
+pub mod sync_snapshot;
 pub mod students;
 pub mod teacher;
 pub mod teaching;

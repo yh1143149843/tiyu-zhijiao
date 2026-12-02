@@ -41,6 +41,7 @@ const menuLabels: Record<string, string> = {
   "/analytics": "数据中心",
   "/ai-assistant": "AI 助手",
   "/national-standards": "国家体育标准",
+  "/cloud-sync": "联网同步",
   "/materials": "备课资料",
   "/convert": "文档转换",
   "/settings": "设置",
@@ -84,7 +85,7 @@ const activeKey = computed(() => {
   if (p.startsWith("/teams")) return "/teams";
   if (p.startsWith("/analytics")) return "/analytics";
   if (p.startsWith("/ai-assistant")) return "/ai-assistant";
-  if (p === "/national-standards" || p === "/materials") return p;
+  if (p === "/national-standards" || p === "/materials" || p === "/cloud-sync") return p;
   if (p.startsWith("/convert")) return "/convert";
   if (p.startsWith("/settings")) return "/settings";
   return "/";

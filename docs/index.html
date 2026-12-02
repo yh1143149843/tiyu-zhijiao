@@ -54,7 +54,18 @@
   <div class="info"><h3>本机数据</h3><p>记录保存在当前设备的浏览器。首次联网打开并显示「离线可用」后，可以断网使用。清除网站数据前请导出备份。</p>
   <div class="actions"><button id="backup">导出备份</button><button id="restore" class="soft">导入备份</button><input id="restore-file" type="file" accept=".json,application/json" hidden><button id="demo" class="soft">载入虚构示例</button></div></div>
   <div class="info"><h3>添加到主屏幕</h3><p>安卓 Chrome 打开菜单，选「安装应用」或「添加到主屏幕」。iPhone Safari 点「分享 → 添加到主屏幕」，如有选项可打开「作为网页 App 打开」。</p><button id="install" hidden>安装到主屏幕</button></div>
-  <div class="info"><h3>Windows 版</h3><p>手机端与 Windows 版的数据分别保存在各自设备，支持手机端 JSON 备份迁移。</p><a href="https://github.com/yh1143149843/tiyu-zhijiao/releases/tag/v0.1.0">查看 Windows 安装包</a></div>
+  <div class="info"><h3>联网同步</h3>
+    <form id="cloud-form">
+      <label>同步项目地址<input name="project" type="url" placeholder="https://项目编号.supabase.co" required></label>
+      <label>公开项目密钥<input name="key" placeholder="sb_publishable_…" required></label>
+      <label>邮箱<input name="email" type="email" autocomplete="username" required></label>
+      <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit">登录并检查云端</button>
+    </form>
+    <p id="cloud-status" role="status">需配置同步项目，离线使用无需登录。</p>
+    <div id="cloud-actions" class="actions" hidden><button id="cloud-read" class="soft">检查云端</button><button id="cloud-download" class="soft">下载到本机</button><button id="cloud-upload">上传本机快照</button></div>
+  </div>
+  <div class="info"><h3>Windows 版</h3><p>使用支持同步的 Windows 版和同一账号，可手动交换课表、班级和成绩快照。</p><a href="https://github.com/yh1143149843/tiyu-zhijiao/releases/latest">查看 Windows 安装包</a></div>
 </section>
 <div id="notice" role="status" aria-live="polite"></div>
 </main>

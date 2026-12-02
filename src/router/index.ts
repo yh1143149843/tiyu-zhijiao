@@ -1,3 +1,4 @@
+import CloudSyncView from "../pages/CloudSyncView.vue";
 import NationalStandardsView from "../pages/NationalStandardsView.vue";
 import MaterialsView from "../pages/MaterialsView.vue";
 import { createRouter, createWebHashHistory } from "vue-router";
@@ -29,6 +30,7 @@ const router = createRouter({
     { path: "/schedule", component: ScheduleView },
     { path: "/ai-assistant", component: AIChatView },
     { path: "/national-standards", component: NationalStandardsView },
+    { path: "/cloud-sync", component: CloudSyncView },
     { path: "/materials", component: MaterialsView },
     { path: "/convert", component: ConvertView },
     {

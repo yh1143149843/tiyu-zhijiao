@@ -1,5 +1,5 @@
-const CACHE = "tiyu-zhijiao-mobile-1";
-const FILES = ["./", "./index.html", "./style.css", "./app.js", "./app.webmanifest", "./icon-192.png", "./icon-512.png"];
+const CACHE = "tiyu-zhijiao-mobile-2";
+const FILES = ["./", "./index.html", "./style.css", "./app.js", "./cloud.js", "./app.webmanifest", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(FILES)));
