@@ -220,7 +220,7 @@ onUnmounted(() => {
 
 <template>
   <div>
-    <h2 style="margin-top: 0">教师档案</h2>
+    <h2 style="margin-top: 0">教师资料</h2>
 
     <n-spin :show="loading">
       <n-card title="基本信息" size="small" style="margin-bottom: 20px">

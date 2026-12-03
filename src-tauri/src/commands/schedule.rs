@@ -43,6 +43,13 @@ pub fn list_schedule_cells(db: State<'_, Db>) -> Result<Vec<ScheduleCell>, Strin
         .map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+pub fn clear_schedule_cells(db: State<'_, Db>) -> Result<usize, String> {
+    let conn = db.inner().0.lock().map_err(|e| e.to_string())?;
+    conn.execute("DELETE FROM schedule_cells", [])
+        .map_err(|e| e.to_string())
+}
+
 /// 保存一格课表:subject 为空表示清空该格(删除行)
 #[tauri::command]
 pub fn save_schedule_cell(
@@ -262,6 +269,20 @@ pub fn parse_schedule_file(
                 }
                 continue;
             }
+            if numbered && explicit.is_none() && occupied {
+                let label = row.iter().take(first_day).find(|value| !value.trim().is_empty());
+                if let Some(label) = label {
+                    let arrangements: Vec<_> = day_columns.iter().filter_map(|&(column, day)| {
+                        let text = row.get(column)?.trim();
+                        (!text.is_empty()).then(|| horizontal_cell(day, last_period, text))
+                    }).collect();
+                    breaks.push(serde_json::json!({
+                        "after": last_period, "text": label.split_whitespace().collect::<String>(),
+                        "cells": arrangements
+                    }));
+                }
+                continue;
+            }
             let period = match explicit {
                 Some(period) => period,
                 None if !numbered => last_period + 1,
@@ -273,7 +294,7 @@ pub fn parse_schedule_file(
                 if !text.is_empty() { cells.push(horizontal_cell(day, period, text)); }
             }
         }
-        if !cells.is_empty() { save_import(&db, &cells, breaks)?; }
+        if !cells.is_empty() { save_import(&db, &cells, breaks, false)?; }
         let message = if cells.is_empty() { "没有识别到可导入的课程".into() }
             else { format!("已生成周课表，导入 {} 项安排", cells.len()) };
         return Ok(ScheduleParseResult { cells, message });
@@ -319,13 +340,54 @@ pub fn parse_schedule_file(
     if skipped > 0 {
         msg.push_str(&format!(",跳过 {} 行(星期/节次无法识别)", skipped));
     }
-    save_import(&db, &cells, Vec::new())?;
+    save_import(&db, &cells, Vec::new(), false)?;
     Ok(ScheduleParseResult { cells, message: msg })
 }
 
-fn save_import(db: &State<'_, Db>, cells: &[ScheduleCellPayload], breaks: Vec<serde_json::Value>) -> Result<(), String> {
+#[tauri::command]
+pub async fn recognize_schedule_photo(source_path: String) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        use base64::{engine::general_purpose::STANDARD, Engine};
+        use std::os::windows::process::CommandExt;
+        let script = include_str!("schedule_ocr.ps1").trim_start_matches('\u{feff}');
+        let script = format!("& {{ {script} }} $env:TIYU_SCHEDULE_PHOTO");
+        let encoded = STANDARD.encode(script.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>());
+        let output = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-EncodedCommand", &encoded])
+            .env("TIYU_SCHEDULE_PHOTO", source_path)
+            .creation_flags(0x08000000)
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !output.status.success() {
+            let details = String::from_utf8_lossy(&output.stderr);
+            if details.contains("Chinese OCR language unavailable") {
+                return Err("请先在 Windows 的语言设置中安装中文（简体）的光学字符识别功能。".into());
+            }
+            return Err("无法识别此图片，请检查图片格式和清晰度。".into());
+        }
+        serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub fn import_schedule_photo(db: State<'_, Db>, cells: Vec<ScheduleCellPayload>, blanks: Vec<serde_json::Value>, replace: bool) -> Result<(), String> {
+    if cells.is_empty() || cells.iter().any(|c| !(1..=7).contains(&c.day_of_week) || !(1..=99).contains(&c.period) || c.subject.trim().is_empty()) {
+        return Err("请核对星期、节次和课程名称。".into());
+    }
+    let mut positions = std::collections::HashSet::new();
+    if cells.iter().any(|cell| !positions.insert((cell.day_of_week, cell.period))) {
+        return Err("同一星期和节次出现了多个课程，请先核对。".into());
+    }
+    save_import(&db, &cells, blanks, replace)
+}
+
+fn save_import(db: &State<'_, Db>, cells: &[ScheduleCellPayload], breaks: Vec<serde_json::Value>, replace: bool) -> Result<(), String> {
     let mut conn = db.inner().0.lock().map_err(|e| e.to_string())?;
     let tx = conn.transaction().map_err(|e| e.to_string())?;
+    if replace {
+        tx.execute("DELETE FROM schedule_cells", []).map_err(|e| e.to_string())?;
+        tx.execute("DELETE FROM app_settings WHERE key='schedule_blanks'", []).map_err(|e| e.to_string())?;
+    }
     for c in cells {
         tx.execute(
             "INSERT INTO schedule_cells (day_of_week, period, subject, class_name, location, note)
@@ -341,13 +403,24 @@ fn save_import(db: &State<'_, Db>, cells: &[ScheduleCellPayload], breaks: Vec<se
             .optional().map_err(|e| e.to_string())?;
         let mut existing: Vec<serde_json::Value> = raw.and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default();
         for entry in breaks {
-            if !existing.contains(&entry) { existing.push(entry); }
+            existing.retain(|old| !same_schedule_row(old, &entry));
+            existing.push(entry);
         }
         tx.execute("INSERT INTO app_settings(key,value) VALUES ('schedule_blanks',?1)
              ON CONFLICT(key) DO UPDATE SET value=excluded.value", [existing_to_json(&existing)?])
             .map_err(|e| e.to_string())?;
     }
     tx.commit().map_err(|e| e.to_string())
+}
+
+fn same_schedule_row(a: &serde_json::Value, b: &serde_json::Value) -> bool {
+    fn heading(row: &serde_json::Value) -> String {
+        row["text"].as_str().unwrap_or_default()
+            .split(['(', '（']).next().unwrap_or_default()
+            .chars().filter(|c| !c.is_whitespace()).collect()
+    }
+    a["after"] == b["after"] && a["cells"].is_array() == b["cells"].is_array()
+        && heading(a) == heading(b)
 }
 
 fn existing_to_json(values: &[serde_json::Value]) -> Result<String, String> {

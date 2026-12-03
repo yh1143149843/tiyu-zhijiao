@@ -27,6 +27,9 @@ pub struct Student {
     pub note: Option<String>,
     pub status: String,
     pub created_at: String,
+    pub identity_number: Option<String>,
+    pub height_cm: Option<f64>,
+    pub weight_kg: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -124,6 +127,9 @@ pub struct StudentPayload {
     pub name: String,
     pub gender: String,
     pub note: String,
+    pub identity_number: Option<String>,
+    pub height_cm: Option<String>,
+    pub weight_kg: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -169,6 +175,14 @@ pub struct StudentParseRow {
     #[serde(default)]
     pub status: Option<String>,
     pub ok: bool, // false=该行无法识别,预览中标记
+    #[serde(default)]
+    pub identity_number: Option<String>,
+    #[serde(default)]
+    pub height_cm: Option<f64>,
+    #[serde(default)]
+    pub weight_kg: Option<f64>,
+    #[serde(default)]
+    pub measurements: std::collections::BTreeMap<String, f64>,
 }
 
 /// 前端确认后的学生导入行
@@ -183,6 +197,14 @@ pub struct StudentImportRow {
     pub note: Option<String>,
     #[serde(default)]
     pub status: Option<String>,
+    #[serde(default)]
+    pub identity_number: Option<String>,
+    #[serde(default)]
+    pub height_cm: Option<f64>,
+    #[serde(default)]
+    pub weight_kg: Option<f64>,
+    #[serde(default)]
+    pub measurements: std::collections::BTreeMap<String, f64>,
 }
 
 /// 成绩文件解析出的预览行(未入库,供前端确认/修改)
@@ -275,6 +297,9 @@ pub struct BackupStudent {
     pub note: Option<String>,
     pub status: String,
     pub created_at: String,
+    pub identity_number: Option<String>,
+    pub height_cm: Option<f64>,
+    pub weight_kg: Option<f64>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]

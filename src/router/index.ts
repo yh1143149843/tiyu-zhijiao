@@ -9,7 +9,6 @@ import StudentDetailView from "../pages/StudentDetailView.vue";
 import ScoresView from "../pages/ScoresView.vue";
 import SettingsView from "../pages/SettingsView.vue";
 import TeachingDocsView from "../pages/TeachingDocsView.vue";
-import TeacherProfileView from "../pages/TeacherProfileView.vue";
 import ScheduleView from "../pages/ScheduleView.vue";
 import AIChatView from "../pages/AIChatView.vue";
 import ConvertView from "../pages/ConvertView.vue";
@@ -26,11 +25,12 @@ const router = createRouter({
     { path: "/scores", component: ScoresView },
     { path: "/teaching-plans", component: TeachingDocsView, props: { kind: "plan", title: "教学计划" } },
     { path: "/teaching-summaries", component: TeachingDocsView, props: { kind: "summary", title: "教学总结" } },
-    { path: "/teacher-profile", component: TeacherProfileView },
+    { path: "/teacher-profile", redirect: { path: "/settings", query: { tab: "profile" } } },
     { path: "/schedule", component: ScheduleView },
     { path: "/ai-assistant", component: AIChatView },
     { path: "/national-standards", component: NationalStandardsView },
     { path: "/cloud-sync", component: CloudSyncView },
+    { path: "/login", redirect: "/cloud-sync" },
     { path: "/materials", component: MaterialsView },
     { path: "/convert", component: ConvertView },
     {

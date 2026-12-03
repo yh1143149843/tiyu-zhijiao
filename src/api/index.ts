@@ -42,6 +42,9 @@ export interface ClassPayload {
 }
 
 export interface StudentPayload {
+  identity_number?: string;
+  height_cm?: string;
+  weight_kg?: string;
   class_id: number;
   student_no: string;
   name: string;
@@ -86,6 +89,10 @@ export interface CsvImportResult {
 
 /** 学生名单文件解析预览行 */
 export interface StudentParseRow {
+  identity_number?: string | null;
+  height_cm?: number | null;
+  weight_kg?: number | null;
+  measurements?: Record<string, number>;
   student_no: string | null;
   name: string;
   gender: string | null;
@@ -97,6 +104,10 @@ export interface StudentParseRow {
 
 /** 确认后的学生导入行 */
 export interface StudentImportRow {
+  identity_number?: string | null;
+  height_cm?: number | null;
+  weight_kg?: number | null;
+  measurements?: Record<string, number>;
   student_no?: string | null;
   name: string;
   gender?: string | null;
@@ -237,6 +248,11 @@ export const api = {
   parseTextFile: (sourcePath: string) => invoke<string>("parse_text_file", { sourcePath }),
 
   // ---- 课表 ----
+  recognizeSchedulePhoto: (sourcePath: string) =>
+    invoke<import("../utils/schedulePhoto").PhotoGrid>("recognize_schedule_photo", { sourcePath }),
+  importSchedulePhoto: (cells: ScheduleCellPayload[], blanks: ScheduleBlank[], replace: boolean) =>
+    invoke<void>("import_schedule_photo", { cells, blanks, replace }),
+  clearScheduleCells: () => invoke<number>("clear_schedule_cells"),
   listScheduleCells: () => invoke<ScheduleCell[]>("list_schedule_cells"),
   saveScheduleCell: (payload: ScheduleCellPayload) =>
     invoke<ScheduleCell | "__cleared">("save_schedule_cell", { payload }),

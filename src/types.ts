@@ -19,6 +19,9 @@ export interface ClassItem {
 }
 
 export interface Student {
+  identity_number?: string | null;
+  height_cm?: number | null;
+  weight_kg?: number | null;
   id: number;
   class_id: number;
   student_no: string | null;
@@ -239,6 +242,7 @@ export interface ScheduleParseResult {
 export interface ScheduleBlank {
   after: number;
   text: string;
+  cells?: ScheduleCellPayload[];
 }
 
 // ---- AI 助手 ----

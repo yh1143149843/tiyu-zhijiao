@@ -17,6 +17,7 @@ import {
   useMessage,
   type DataTableColumns,
 } from "naive-ui";
+import { rosterScoreNames as scoreNames } from "../utils/rosterScores";
 import { api, type StudentParseRow, type StudentImportRow } from "../api";
 import type { ClassItem, Student } from "../types";
 
@@ -34,7 +35,24 @@ const busy = ref(false);
 const showModal = ref(false);
 const saving = ref(false);
 const editing = ref<Student | null>(null);
-const form = ref({ student_no: "", name: "", gender: null as string | null, note: "" });
+const emptyForm = () => ({ name: "", gender: null as string | null, identity_number: "", height_cm: "", weight_kg: "" });
+const form = ref(emptyForm());
+const revealed = ref<number | null>(null);
+const latestScores = ref<Record<string, Record<number, number>>>({});
+async function loadMeasurements() {
+  try {
+    const items = await api.listItems();
+    const groups = await Promise.all(scoreNames.map(async names => {
+      const item = names.map(name => items.find(item => item.name === name)).find(Boolean);
+      const values: Record<number, number> = {};
+      if (item) for (const row of await api.listClassScores(classId, item.id)) values[row.student_id] = row.value;
+      return [names[0], values] as const;
+    }));
+    latestScores.value = Object.fromEntries(groups);
+  } catch (error) {
+    message.error("加载体测成绩失败：" + String(error));
+  }
+}
 
 const classInfo = computed(() => classes.value.find((c) => c.id === classId) ?? null);
 
@@ -52,6 +70,7 @@ async function load() {
   loading.value = true;
   try {
     students.value = await api.listStudents(classId);
+    await loadMeasurements();
   } catch (e) {
     message.error(String(e));
   } finally {
@@ -69,13 +88,16 @@ async function loadClasses() {
 
 function openCreate() {
   editing.value = null;
-  form.value = { student_no: "", name: "", gender: null, note: "" };
+  form.value = emptyForm();
   showModal.value = true;
 }
 
 function openEdit(s: Student) {
   editing.value = s;
-  form.value = { student_no: s.student_no ?? "", name: s.name, gender: s.gender, note: s.note ?? "" };
+  form.value = {
+    name: s.name, gender: s.gender, identity_number: s.identity_number ?? "",
+    height_cm: String(s.height_cm ?? ""), weight_kg: String(s.weight_kg ?? ""),
+  };
   showModal.value = true;
 }
 
@@ -88,10 +110,13 @@ async function save() {
   try {
     const payload = {
       class_id: classId,
-      student_no: form.value.student_no,
+      student_no: editing.value?.student_no ?? "",
       name: form.value.name,
       gender: form.value.gender ?? "",
-      note: form.value.note,
+      note: editing.value?.note ?? "",
+      identity_number: form.value.identity_number,
+      height_cm: form.value.height_cm,
+      weight_kg: form.value.weight_kg,
     };
     if (editing.value) {
       await api.updateStudent(editing.value.id, payload);
@@ -181,6 +206,8 @@ async function confirmImport() {
       gender: r.gender?.trim() || null,
       note: r.note?.trim() || null,
       status: r.status?.trim() || null,
+      identity_number: r.identity_number?.trim() || null, height_cm: typeof r.height_cm === "number" ? r.height_cm : null, weight_kg: typeof r.weight_kg === "number" ? r.weight_kg : null,
+      measurements: r.measurements,
     }));
   if (!rows.length) {
     message.warning("请至少勾选一条可识别的学生记录");
@@ -245,7 +272,7 @@ function confirmDelete(s: Student) {
 }
 
 const columns: DataTableColumns<Student> = [
-  { title: "学号", key: "student_no", width: 110 },
+  { title: "序号", key: "index", width: 64, render: (_row, index) => index + 1 },
   { title: "姓名", key: "name", minWidth: 120 },
   {
     title: "性别",
@@ -255,8 +282,23 @@ const columns: DataTableColumns<Student> = [
       return row.gender ? h(NTag, { size: "small", bordered: false }, { default: () => row.gender }) : "";
     },
   },
-  { title: "状态", key: "status", width: 80 },
-  { title: "备注", key: "note", minWidth: 160 },
+  {
+    title: "身份证号码", key: "identity_number", width: 178,
+    render(row) {
+      const value = row.identity_number;
+      if (!value) return "—";
+      const visible = revealed.value === row.id;
+      return h(NButton, { text: true, onClick: () => { revealed.value = visible ? null : row.id; },
+        title: visible ? "隐藏证件号码" : "显示证件号码" },
+        { default: () => visible ? value : `••••••${value.slice(-4)}` });
+    },
+  },
+  { title: "身高 (cm)", key: "height_cm", width: 92, render: row => row.height_cm ?? "—" },
+  { title: "体重 (kg)", key: "weight_kg", width: 92, render: row => row.weight_kg ?? "—" },
+  ...scoreNames.map(([name]) => ({
+    title: name, key: name, width: 118,
+    render: (row: Student) => latestScores.value[name]?.[row.id] ?? "—",
+  })),
   {
     title: "操作",
     key: "actions",
@@ -325,6 +367,7 @@ onUnmounted(() => {
 
     <n-data-table
       :columns="columns"
+      :scroll-x="1500"
       :data="students"
       :loading="loading"
       :row-key="(r: Student) => r.id"
@@ -332,7 +375,7 @@ onUnmounted(() => {
     />
     <n-empty
       v-if="!loading && !students.length"
-      description="暂无学生:点「手动添加学生」逐个录入,或将 Excel / Word / CSV 名单文件直接拖进本窗口批量导入(按表头只录入:学号,姓名,性别,状态,备注,其它列忽略)"
+      description="暂无学生:点「手动添加学生」逐个录入,或将 Excel / Word / CSV 名单文件直接拖进本窗口批量导入（按表头读取学生资料和已有体测数据）"
       style="margin-top: 16px"
     />
 
@@ -343,9 +386,6 @@ onUnmounted(() => {
       style="max-width: 480px"
     >
       <n-form label-placement="left" label-width="70">
-        <n-form-item label="学号">
-          <n-input v-model:value="form.student_no" placeholder="如:20260101(可留空)" />
-        </n-form-item>
         <n-form-item label="姓名" required>
           <n-input v-model:value="form.name" placeholder="学生姓名" />
         </n-form-item>
@@ -360,8 +400,14 @@ onUnmounted(() => {
             placeholder="选择性别"
           />
         </n-form-item>
-        <n-form-item label="备注">
-          <n-input v-model:value="form.note" placeholder="如:体委 / 免修申请等(可留空)" />
+        <n-form-item label="身份证号码">
+          <n-input v-model:value="form.identity_number" placeholder="可留空" />
+        </n-form-item>
+        <n-form-item label="身高 (cm)">
+          <n-input v-model:value="form.height_cm" placeholder="可留空" />
+        </n-form-item>
+        <n-form-item label="体重 (kg)">
+          <n-input v-model:value="form.weight_kg" placeholder="可留空" />
         </n-form-item>
       </n-form>
       <template #footer>
@@ -387,10 +433,10 @@ onUnmounted(() => {
           style="width: 200px; display: inline-flex; vertical-align: middle; margin: 0 4px"
           size="small"
         />
-        (可修改目标班级)。可勾选要导入的行、直接修改学号 / 姓名 / 性别 / 状态 / 备注;
-        <span style="color: #b00020">标红行无法识别</span>,确认后按学号自动更新已有学生,其余新增。
+        (可修改目标班级)。请勾选要导入的学生并核对字段。
+        <span style="color: #b00020">标红行无法识别</span>,确认后会补齐匹配学生的资料。
         <div style="margin-top: 4px; color: #888">
-          按表头列名只录入:学号 · 姓名 · 性别 · 状态 · 备注,表格里的其它列一律不录入。
+          体测数值记入导入当日第 1 次测试。已有同日同项目第 1 次成绩会保留。
         </div>
       </div>
       <div style="max-height: 400px; overflow: auto; border: 1px solid #e0e0e0; border-radius: 6px">
@@ -398,9 +444,11 @@ onUnmounted(() => {
           <thead>
             <tr style="background: #f5f7fa; position: sticky; top: 0">
               <th style="padding: 8px; text-align: center; border-bottom: 1px solid #e0e0e0">勾选</th>
-              <th style="padding: 8px; border-bottom: 1px solid #e0e0e0">学号</th>
+              <th style="padding: 8px; border-bottom: 1px solid #e0e0e0">序号</th>
               <th style="padding: 8px; border-bottom: 1px solid #e0e0e0">姓名</th>
               <th style="padding: 8px; border-bottom: 1px solid #e0e0e0">性别</th>
+              <th>身份证号码</th><th>身高</th><th>体重</th>
+              <th v-for="[name] in scoreNames" :key="name">{{ name }}</th>
               <th style="padding: 8px; border-bottom: 1px solid #e0e0e0">状态</th>
               <th style="padding: 8px; border-bottom: 1px solid #e0e0e0">备注</th>
               <th style="padding: 8px; border-bottom: 1px solid #e0e0e0"></th>
@@ -438,6 +486,10 @@ onUnmounted(() => {
                   <option value="女">女</option>
                 </select>
               </td>
+              <td><input v-model="row.identity_number" type="password" aria-label="身份证号码" style="width:145px" /></td>
+              <td><input v-model.number="row.height_cm" type="number" step="any" aria-label="身高" style="width:72px" /></td>
+              <td><input v-model.number="row.weight_kg" type="number" step="any" aria-label="体重" style="width:72px" /></td>
+              <td v-for="[name] in scoreNames" :key="name">{{ row.measurements?.[name] ?? "—" }}</td>
               <td style="padding: 4px 8px">
                 <select
                   v-model="row.status"

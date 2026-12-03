@@ -1,4 +1,4 @@
-# 体育智教 0.3.0
+# 体育智教 0.4.0
 
 面向中小学体育教师的 Windows 离线工作台。支持导入周课表、管理班级名单、录入体测成绩、查询标准和浏览原创备课资源。
 
@@ -21,7 +21,7 @@
 
 ## 安装与试用
 
-1. 在 Windows 10/11 x64 上运行 Release 提供的 `TiyuZhijiao-0.3.0-windows-x64-setup.exe`，完成后从开始菜单打开「体育智教」。
+1. 在 Windows 10/11 x64 上运行 Release 提供的 `TiyuZhijiao-0.4.0-windows-x64-ai-setup.exe`，完成后从开始菜单打开「体育智教」。
 2. 打开「我的课表 → 导入课表」，选择安装目录的 `demo/weekly-schedule.csv`。
 3. 在「我的班级」创建「演示二年级一班」。手动添加学号 D001、D002 的演示学生，选择相应性别。在「成绩记录」选择对应班级和跳绳项目，参考 `demo/scores.csv` 录入成绩。
 
@@ -29,7 +29,7 @@
 
 ## 离线功能与可选组件
 
-课表、班级、体测、标准表和备课资料可离线使用。联网查询仍需要网络。AI 本机对话需要先运行安装目录的 `tools/install_local_ai.ps1` 下载本机模型及运行程序，首次下载完成后可离线运行。PDF 转 Word、Excel、PPT 或 PNG 需要 Python 和 `tools/install_document_tools.ps1` 安装的本机组件。Office 转 PDF 用 LibreOffice 或已安装的 Office/WPS。
+课表、班级、体测、标准表和备课资料可离线使用。联网查询仍需要网络。Windows 含 AI 安装包随附 Qwen2.5-1.5B-Instruct（Apache-2.0）和 llama.cpp（MIT）。安装后，打开「AI 助手」并选择「本机模型」，即可离线对话或查询本机工作台。首次提问需要加载模型。联网查询和云端服务商需要网络。安卓与手机网页暂未内置模型。PDF 转 Word、Excel、PPT 或 PNG 需要 Python 和 `tools/install_document_tools.ps1` 安装的本机组件。Office 转 PDF 用 LibreOffice 或已安装的 Office/WPS。
 
 ## 升级与备份
 

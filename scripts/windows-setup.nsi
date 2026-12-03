@@ -1,6 +1,6 @@
 Unicode true
 RequestExecutionLevel user
-Name "体育智教 0.3.0"
+Name "体育智教 0.4.0"
 OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\TiyuZhijiao"
 InstallDirRegKey HKCU "Software\TiyuZhijiao" "InstallDir"
@@ -30,11 +30,23 @@ Section "体育智教"
   SetOutPath "$INSTDIR\tools"
   File "install_local_ai.ps1"
   File "install_document_tools.ps1"
+!ifdef AI_PAYLOAD
+  SetOutPath "$INSTDIR\ai"
+  SetCompress off
+  File "${AI_PAYLOAD}\qwen2.5-1.5b.gguf"
+  SetCompress auto
+  File "${AI_PAYLOAD}\LICENSE-Qwen.txt"
+  File "${AI_PAYLOAD}\LICENSE-llama.cpp.txt"
+  SetOutPath "$INSTDIR\ai\runtime"
+  File "${AI_PAYLOAD}\runtime\*.dll"
+  File "${AI_PAYLOAD}\runtime\llama-server.exe"
+  File "${AI_PAYLOAD}\runtime\LICENSE-LLVM-OpenMP"
+!endif
   IfErrors install_error
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "Software\TiyuZhijiao" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TiyuZhijiao" "DisplayName" "体育智教"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TiyuZhijiao" "DisplayVersion" "0.3.0"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TiyuZhijiao" "DisplayVersion" "0.4.0"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TiyuZhijiao" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TiyuZhijiao" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   CreateShortcut "$SMPROGRAMS\体育智教.lnk" "$INSTDIR\tiyu-zhijiao.exe"
@@ -55,6 +67,14 @@ Section "Uninstall"
   Delete "$INSTDIR\demo\scores.csv"
   Delete "$INSTDIR\tools\install_local_ai.ps1"
   Delete "$INSTDIR\tools\install_document_tools.ps1"
+  Delete "$INSTDIR\ai\runtime\*.dll"
+  Delete "$INSTDIR\ai\runtime\llama-server.exe"
+  Delete "$INSTDIR\ai\runtime\LICENSE-LLVM-OpenMP"
+  RMDir "$INSTDIR\ai\runtime"
+  Delete "$INSTDIR\ai\qwen2.5-1.5b.gguf"
+  Delete "$INSTDIR\ai\LICENSE-Qwen.txt"
+  Delete "$INSTDIR\ai\LICENSE-llama.cpp.txt"
+  RMDir "$INSTDIR\ai"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR\demo"
   RMDir "$INSTDIR\tools"

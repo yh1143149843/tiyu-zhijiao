@@ -1,80 +1,213 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
+import { NButton, NCard, NCheckbox, NInput, useMessage } from "naive-ui";
 import { useRouter } from "vue-router";
-import { NCard, NGrid, NGridItem, NTag } from "naive-ui";
 import { api } from "../api";
+import { beijingDate, todos } from "../stores/workbench";
+import WorkbenchCalendar from "../components/WorkbenchCalendar.vue";
+import WeeklySchedule from "../components/WeeklySchedule.vue";
+import type { ScheduleBlank, ScheduleCell } from "../types";
 
+const message = useMessage();
 const router = useRouter();
+const search = ref("");
+const loadingSearch = ref(false);
+interface SearchHit { label: string; detail: string; date?: string; path?: string }
+const directory = ref<SearchHit[]>([]);
+let indexed = false;
 
-const cardMap: Record<
-  string,
-  { to: string; title: string; desc: string; tag: string; type: "success" | "info" | "warning" | "default" }
-> = {
-  "/classes": { to: "/classes", title: "我的班级", desc: "班级与学生名单管理", tag: "核心", type: "success" },
-  "/scores": { to: "/scores", title: "成绩记录", desc: "成绩录入、查询与进步趋势", tag: "核心", type: "success" },
-  "/teaching-plans": { to: "/teaching-plans", title: "教学计划", desc: "按年月归档,可搜索,支持附件", tag: "教学", type: "info" },
-  "/teaching-summaries": { to: "/teaching-summaries", title: "教学总结", desc: "按年月归档,可搜索,支持附件", tag: "教学", type: "info" },
-  "/teacher-profile": { to: "/teacher-profile", title: "教师档案", desc: "基本信息与获奖证书", tag: "教师", type: "info" },
-  "/schedule": { to: "/schedule", title: "我的课表", desc: "上传识别与手动编排", tag: "教师", type: "info" },
-  "/electives": { to: "/electives", title: "扬长课", desc: "排球等扬长课管理", tag: "规划中", type: "default" },
-  "/teams": { to: "/teams", title: "训练队", desc: "篮球 / 排球 / 足球队管理", tag: "规划中", type: "default" },
-  "/analytics": { to: "/analytics", title: "数据中心", desc: "班级对比与简单报表", tag: "规划中", type: "default" },
-  "/ai-assistant": { to: "/ai-assistant", title: "AI 助手", desc: "免费本机对话 · 联网 · 查询工作台", tag: "智能", type: "warning" },
-  "/national-standards": { to: "/national-standards", title: "国家体育标准", desc: "按年级查看体测评分", tag: "标准", type: "success" },
-  "/cloud-sync": { to: "/cloud-sync", title: "联网同步", desc: "用账号同步本机课表与成绩", tag: "数据", type: "info" },
-  "/materials": { to: "/materials", title: "备课资料", desc: "体育教案模板与资源入口", tag: "教学", type: "info" },
-  "/convert": { to: "/convert", title: "文档转换", desc: "图片 / PDF / 文字 / 表格转换", tag: "工具", type: "info" },
-  "/settings": { to: "/settings", title: "设置", desc: "项目库、导航排序、备份与恢复", tag: "基础", type: "info" },
-};
-
-const order = ref<string[]>([]);
-
-const cards = computed(() => {
-  const ordered = [...order.value, ...Object.keys(cardMap).filter((k) => !order.value.includes(k))];
-  return ordered.map((k) => cardMap[k]).filter(Boolean);
-});
-
-onMounted(async () => {
+async function indexDirectory() {
+  if (indexed || loadingSearch.value) return;
+  loadingSearch.value = true;
   try {
-    order.value = await api.getMenuOrder();
-  } catch {
-    order.value = [];
+    const [classes, teacher] = await Promise.all([api.listClasses(), api.getTeacherProfile()]);
+    const groups = await Promise.all(classes.map(async cls => {
+      const students = await api.listStudents(cls.id);
+      return [
+        { label: cls.name, detail: "班级", path: "/classes/" + cls.id },
+        ...students.map(student => ({
+          label: student.name,
+          detail: [cls.name, student.student_no].filter(Boolean).join(" · "),
+          path: "/student/" + student.id,
+        })),
+      ];
+    }));
+    directory.value = [...groups.flat(), ...[
+      ["经历及职务", teacher.experience],
+      ["教育科研成果", teacher.research],
+      ["荣誉及证书", teacher.certificates],
+      ["教师资料", [teacher.name, teacher.school, teacher.job_title].filter(Boolean).join(" · ")],
+    ].filter(([, detail]) => detail).map(([label, detail]) => ({
+      label, detail, path: "/settings?tab=profile",
+    }))];
+    indexed = true;
+  } catch (error) {
+    message.error("读取搜索资料失败：" + String(error));
+  } finally {
+    loadingSearch.value = false;
   }
+}
+
+const weekdays = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+const searchHits = computed(() => {
+  const query = search.value.trim().toLowerCase();
+  if (!query) return [];
+  const hits: SearchHit[] = [
+    ...todos.value.map(todo => ({ label: todo.title, detail: `待办 · ${todo.date} ${todo.time}`, date: todo.date })),
+    ...schedule.value.map(lesson => ({ label: lesson.subject, detail: `${weekdays[lesson.day_of_week - 1]}第 ${lesson.period} 节 · ${lesson.class_name || ""} ${lesson.location || ""}`, path: "/schedule" })),
+    ...directory.value,
+  ];
+  const normalize = (text: string) => text.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
+  const keyword = normalize(query);
+  const terms = query.split(/[\s，、,]+/).map(normalize).filter(Boolean);
+  return hits.map(hit => {
+    const label = normalize(hit.label);
+    const text = label + normalize(hit.detail);
+    const score = label === keyword ? 10 : label.startsWith(keyword) ? 8 :
+      label.includes(keyword) ? 6 : text.includes(keyword) ? 4 :
+      terms.every(term => text.includes(term)) ? 2 : 0;
+    return { hit, score };
+  }).filter(result => result.score).sort((a, b) => b.score - a.score)
+    .slice(0, 20).map(result => result.hit);
 });
+
+function openHit(hit: SearchHit) {
+  search.value = "";
+  if (hit.date) selected.value = new Date(hit.date + "T12:00:00").getTime();
+  if (hit.path) void router.push(hit.path);
+}
+const clock = ref(new Date());
+const today = computed(() => beijingDate(clock.value));
+const selected = ref(new Date(today.value + "T12:00:00").getTime());
+const dateKey = (date: Date) => [
+  date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0"),
+].join("-");
+const selectedDate = computed(() => dateKey(new Date(selected.value)));
+const clockText = computed(() => clock.value.toLocaleTimeString("zh-CN", {
+  timeZone: "Asia/Shanghai", hourCycle: "h23", hour: "2-digit", minute: "2-digit", second: "2-digit",
+}));
+const title = ref("");
+const time = ref("08:00");
+const schedule = ref<ScheduleCell[]>([]);
+const blanks = ref<ScheduleBlank[]>([]);
+const currentTodos = computed(() => todos.value.filter(todo => todo.date === selectedDate.value)
+  .sort((a, b) => a.time.localeCompare(b.time)));
+const todosByDate = computed(() => {
+  const counts = new Map<string, number>();
+  for (const todo of todos.value) {
+    if (!todo.done) counts.set(todo.date, (counts.get(todo.date) ?? 0) + 1);
+  }
+  return counts;
+});
+
+const lessonsByWeekday = computed(() => {
+  const counts = new Map<number, number>();
+  for (const lesson of schedule.value) {
+    counts.set(lesson.day_of_week, (counts.get(lesson.day_of_week) ?? 0) + 1);
+  }
+  return counts;
+});
+
+function addTodo() {
+  const content = title.value.trim();
+  if (!content || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time.value)) return;
+  todos.value.push({
+    id: crypto.randomUUID(), title: content, date: selectedDate.value, time: time.value,
+    done: false, reminded: false,
+  });
+  title.value = "";
+}
+
+let timer: ReturnType<typeof setInterval>;
+onMounted(async () => {
+  timer = setInterval(() => { clock.value = new Date(); }, 1000);
+  try { [schedule.value, blanks.value] = await Promise.all([api.listScheduleCells(), api.getScheduleBlanks()]); }
+  catch (error) { message.error("读取课表失败：" + String(error)); }
+});
+onUnmounted(() => clearInterval(timer));
 </script>
 
 <template>
-  <div>
-    <h2 style="margin-top: 0">工作台</h2>
-    <p style="color: #5f6670; margin-top: -8px">
-      中小学体育教师轻量化工作台 · 数据保存在本机,离线可用
-    </p>
-    <n-grid :cols="3" :x-gap="16" :y-gap="16" responsive="screen" item-responsive>
-      <n-grid-item v-for="c in cards" :key="c.to" span="1">
-        <n-card class="entry" hoverable @click="router.push(c.to)">
-          <div class="entry-title">{{ c.title }}</div>
-          <div class="entry-desc">{{ c.desc }}</div>
-          <n-tag size="small" :type="c.type" style="margin-top: 10px">{{ c.tag }}</n-tag>
+  <main class="workbench">
+    <header class="workbench-header">
+      <h2>工作台</h2>
+    <div class="workbench-search">
+      <n-input v-model:value="search" clearable placeholder="搜索待办、课程、学生、教师经历" :input-props="{ 'aria-label': '搜索工作台' }" @update:value="indexDirectory" @keydown.esc="search = ''" />
+      <div v-if="search.trim()" class="search-results">
+        <button class="ai-search" type="button" @click="router.push({ path: '/ai-assistant', query: { q: search.trim(), mode: 'data' } })">
+          <strong>让 AI 助手查询</strong><small>用本机工作台数据回答这条问题</small>
+        </button>
+        <button v-for="(hit, index) in searchHits" :key="index" type="button" @click="openHit(hit)">
+          <strong>{{ hit.label }}</strong><small>{{ hit.detail }}</small>
+        </button>
+        <p v-if="loadingSearch">正在搜索本地资料…</p>
+        <p v-else-if="!searchHits.length">没有找到匹配项</p>
+      </div>
+    </div>
+      <div class="clock">
+        <span>北京时间 · {{ today }}</span>
+        <strong>{{ clockText }}</strong>
+      </div>
+    </header>
+    <div class="workbench-grid">
+      <n-card title="周课表" size="small" class="week-card">
+        <template #header-extra><router-link to="/schedule">编辑课表</router-link></template>
+        <WeeklySchedule :lessons="schedule" :blanks="blanks" />
+      </n-card>
+      <aside class="workbench-side">
+      <n-card title="日历" size="small" class="calendar">
+        <WorkbenchCalendar v-model="selected" :today="today" :todos="todosByDate" :lessons="lessonsByWeekday" />
+      </n-card>
+      <div class="daily">
+        <n-card :title="selectedDate + ' 待办清单'" size="small">
+          <form class="todo-form" @submit.prevent="addTodo">
+            <n-input v-model:value="title" placeholder="待办事项" aria-label="待办事项" :maxlength="120" />
+            <input v-model="time" type="time" aria-label="提醒时间（北京时间）" required />
+            <n-button attr-type="submit" type="primary" :disabled="!title.trim()">添加</n-button>
+          </form>
+          <p v-if="!currentTodos.length" class="empty">当天暂无待办</p>
+          <ul v-else class="entries">
+            <li v-for="todo in currentTodos" :key="todo.id">
+              <n-checkbox v-model:checked="todo.done">
+                <span :class="{ done: todo.done }">{{ todo.time }} · {{ todo.title }}</span>
+              </n-checkbox>
+              <n-button size="tiny" quaternary @click="todos = todos.filter(item => item.id !== todo.id)">删除</n-button>
+            </li>
+          </ul>
         </n-card>
-      </n-grid-item>
-    </n-grid>
-  </div>
+      </div>
+      </aside>
+    </div>
+  </main>
 </template>
 
 <style scoped>
-.entry {
-  cursor: pointer;
-  user-select: none;
-}
-
-.entry-title {
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.entry-desc {
-  color: #5f6670;
-  font-size: 13px;
-  margin-top: 4px;
+.workbench { width: 100%; container-type: inline-size; }
+.workbench-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
+.workbench-header h2 { margin: 0; font-size: 2em; white-space: nowrap; }
+.workbench-side { display: grid; min-width: 0; gap: 10px; }
+.clock { display: grid; text-align: right; color: var(--ty-accent); }
+.clock strong { font-size: 26px; font-variant-numeric: tabular-nums; }
+.workbench-grid { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); gap: clamp(8px, 1.6cqi, 24px); align-items: start; }
+.week-card { min-width: 0; }
+.daily { display: grid; gap: 16px; min-width: 0; }
+.todo-form { display: flex; gap: 6px; flex-wrap: wrap; }
+.todo-form .n-input { flex: 1 1 105px; }
+.todo-form input { border: 1px solid #dcdedc; border-radius: 4px; padding: 0 5px; }
+.empty { color: #626e68; }
+.entries { list-style: none; padding: 0; margin: 10px 0 0; }
+.entries li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid #edf0ed; overflow-wrap: anywhere; }
+.done { text-decoration: line-through; color: #626e68; }
+.workbench-search { position: relative; width: min(360px, 100%); margin-right: auto; min-width: 0; }
+.search-results { position: absolute; inset: 100% 0 auto; z-index: 3; max-height: 45vh; overflow: auto; background: var(--ty-surface); color: var(--ty-text); border: 1px solid #dfe8e2; border-radius: 8px; box-shadow: 0 8px 20px #173b2420; }
+.search-results button { display: grid; gap: 3px; width: 100%; text-align: left; border: 0; background: var(--ty-surface); color: var(--ty-text); padding: 9px 12px; cursor: pointer; }
+.search-results button:hover, .search-results button:focus-visible { background: var(--ty-tint); }
+.search-results small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-results p { margin: 10px 12px; }
+.daily :deep(.n-card) { min-height: 310px; }
+.search-results .ai-search { background: var(--ty-tint); }
+@container (max-width: 680px) {
+  .workbench-grid { grid-template-columns: minmax(0, 1fr); }
+  .week-card { grid-row: auto; }
 }
 </style>

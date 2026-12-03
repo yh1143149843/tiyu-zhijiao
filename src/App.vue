@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, h, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
   NConfigProvider,
@@ -8,69 +8,48 @@ import {
   NLayout,
   NLayoutSider,
   NMenu,
+  darkTheme,
   zhCN,
   dateZhCN,
   type MenuOption,
   type GlobalThemeOverrides,
 } from "naive-ui";
+import WorkbenchReminders from "./components/WorkbenchReminders.vue";
+import { navigation, orderedNavigation, savedNavigationOrder } from "./utils/navigation";
+import { accentColor, appearance, isDark } from "./stores/appearance";
+import { cloudSession } from "./stores/cloudSession";
 import { api } from "./api";
 
 const router = useRouter();
 const route = useRoute();
 const collapsed = ref(false);
 
-const themeOverrides: GlobalThemeOverrides = {
+const themeOverrides = computed<GlobalThemeOverrides>(() => ({
   common: {
-    primaryColor: "#35705A",
-    primaryColorHover: "#3E8266",
-    primaryColorPressed: "#2C5F4C",
-    primaryColorSuppl: "#3E8266",
+    fontSize: appearance.fontSize + "px",
+    fontSizeMedium: appearance.fontSize + "px",
+    textColor1: appearance.fontColor === "accent" ? accentColor.value : appearance.fontColor === "high" ? (isDark.value ? "#ffffff" : "#111111") : (isDark.value ? "#e5eee8" : "#22312d"),
+    textColor2: appearance.fontColor === "accent" ? accentColor.value : appearance.fontColor === "high" ? (isDark.value ? "#ffffff" : "#111111") : (isDark.value ? "#e5eee8" : "#22312d"),
+    primaryColor: accentColor.value,
+    primaryColorHover: accentColor.value,
+    primaryColorPressed: accentColor.value,
+    primaryColorSuppl: accentColor.value,
+    borderRadius: appearance.style === "compact" ? "5px" : "10px",
   },
-};
+  Card: { paddingSmall: appearance.style === "compact" ? "8px 10px" : "12px 14px" },
+}));
 
-/** 全部板块(key -> 菜单文字)。工作台固定在最前,其余顺序可在设置中调整 */
-const menuLabels: Record<string, string> = {
-  "/classes": "我的班级",
-  "/scores": "成绩记录",
-  "/teaching-plans": "教学计划",
-  "/teaching-summaries": "教学总结",
-  "/teacher-profile": "教师档案",
-  "/schedule": "我的课表",
-  "/electives": "扬长课",
-  "/teams": "训练队",
-  "/analytics": "数据中心",
-  "/ai-assistant": "AI 助手",
-  "/national-standards": "国家体育标准",
-  "/cloud-sync": "联网同步",
-  "/materials": "备课资料",
-  "/convert": "文档转换",
-  "/settings": "设置",
-};
-
-const menuOrder = ref<string[]>([]);
-
-/** 菜单选项:过滤掉未知/无效 key,保证每一项都有文字 */
-const menuOptions = computed<MenuOption[]>(() => {
-  const keys = [
-    ...menuOrder.value,
-    ...Object.keys(menuLabels).filter((k) => !menuOrder.value.includes(k)),
-  ].filter((k) => k && menuLabels[k]);
-  const seen = new Set<string>();
-  const items: MenuOption[] = [{ label: "工作台", key: "/" }];
-  for (const k of keys) {
-    if (seen.has(k)) continue;
-    seen.add(k);
-    items.push({ label: menuLabels[k], key: k });
-  }
-  return items;
-});
+const expandedGroups = ref(navigation.map(group => group.key));
+const menuOptions = computed<MenuOption[]>(() => [
+  { label: () => h("span", { class: "sidebar-home" }, "工作台"), key: "/" },
+  ...orderedNavigation(savedNavigationOrder.value).map(group => ({
+    label: () => h("span", { class: "sidebar-category" }, group.label), key: group.key, children: group.entries,
+  })),
+]);
 
 onMounted(async () => {
-  try {
-    menuOrder.value = await api.getMenuOrder();
-  } catch {
-    menuOrder.value = [];
-  }
+  try { savedNavigationOrder.value = await api.getMenuOrder(); }
+  catch (error) { console.error(error); }
 });
 
 const activeKey = computed(() => {
@@ -79,7 +58,6 @@ const activeKey = computed(() => {
   if (p.startsWith("/scores")) return "/scores";
   if (p.startsWith("/teaching-plans")) return "/teaching-plans";
   if (p.startsWith("/teaching-summaries")) return "/teaching-summaries";
-  if (p.startsWith("/teacher-profile")) return "/teacher-profile";
   if (p.startsWith("/schedule")) return "/schedule";
   if (p.startsWith("/electives")) return "/electives";
   if (p.startsWith("/teams")) return "/teams";
@@ -97,12 +75,14 @@ function onMenuSelect(key: string) {
 </script>
 
 <template>
-  <n-config-provider :locale="zhCN" :date-locale="dateZhCN" :theme-overrides="themeOverrides">
+  <n-config-provider :locale="zhCN" :date-locale="dateZhCN" :theme="isDark ? darkTheme : null" :theme-overrides="themeOverrides">
     <n-message-provider>
       <n-dialog-provider>
+        <WorkbenchReminders />
         <n-layout has-sider style="height: 100vh">
           <n-layout-sider
             bordered
+            :native-scrollbar="false"
             collapse-mode="width"
             :collapsed-width="64"
             :width="200"
@@ -111,18 +91,26 @@ function onMenuSelect(key: string) {
             @collapse="collapsed = true"
             @expand="collapsed = false"
           >
+            <div class="sidebar">
             <div class="logo">{{ collapsed ? "体" : "体育智教" }}</div>
             <n-menu
               :collapsed="collapsed"
               :collapsed-width="64"
               :collapsed-icon-size="20"
               :options="menuOptions"
+              v-model:expanded-keys="expandedGroups"
               :value="activeKey"
               :root-indent="12"
               :indent="12"
               :item-props="() => ({ style: { margin: '0', padding: '0 4px' } })"
               @update:value="onMenuSelect"
             />
+            <router-link v-if="!collapsed" to="/cloud-sync" class="account-entry">{{ cloudSession ? "同步账号" : "登录账号" }}</router-link>
+            <router-link to="/settings" class="settings-entry" :class="{ active: activeKey === '/settings' }" aria-label="设置" title="设置">
+              <span class="settings-orb" aria-hidden="true">⚙</span>
+              <span v-if="!collapsed">设置</span>
+            </router-link>
+            </div>
           </n-layout-sider>
           <n-layout content-style="padding: 24px; overflow: auto">
             <!-- key=route.path:路由切换强制重建组件,防止"教学计划/总结"等共用组件残留上一页数据 -->
@@ -143,13 +131,32 @@ body,
   height: 100%;
 }
 
+.sidebar { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+.sidebar .n-menu { min-height: 0; overflow-y: auto; }
+.sidebar .n-menu { flex: 1; }
+.account-entry { flex-shrink: 0; padding: 7px 16px; color: #35705a; }
+.settings-entry { flex-shrink: 0; margin: 0 8px 8px; padding: 8px; display: flex; align-items: center; gap: 9px; color: #23463b; text-decoration: none; border-radius: 10px; }
+.settings-entry:hover, .settings-entry.active { background: #e8f0eb; }
+.settings-orb { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: white; background: linear-gradient(135deg, #146750, #5552a1 60%, #a5416a); }
+:root { color-scheme:light; --ty-surface:#fff; --ty-text:#22312d; --ty-border:#dce6df; --ty-weekend:#b33b41; --ty-tint:color-mix(in srgb,var(--ty-accent) 10%,var(--ty-surface)); }
+:root[data-color-mode=dark] { color-scheme:dark; --ty-surface:#202522; --ty-text:#e5eee8; --ty-border:#3a4840; --ty-weekend:#ff9494; }
+:root[data-font-color=high] { --ty-text:#111; }
+:root[data-color-mode=dark][data-font-color=high] { --ty-text:#fff; }
+:root[data-font-color=accent] { --ty-text:var(--ty-accent); }
+#app { font-size:var(--ty-font-size,14px); }
+:root[data-visual-style=compact] .workbench-grid { gap:8px; }
+:root[data-color-mode=dark] .settings-entry { color:var(--ty-text); }
+:root[data-color-mode=dark] .settings-entry:hover, :root[data-color-mode=dark] .settings-entry.active { background:var(--ty-tint); }
+.sidebar-category, .sidebar-home { font-size: 1.04em; font-weight: 700; color: var(--ty-text) !important; }
+.sidebar-home { font-size: 1.08em; }
 .logo {
+  flex-shrink: 0;
   height: 56px;
   display: flex;
   align-items: center;
   justify-content: center;
   font-weight: 700;
-  font-size: 18px;
+  font-size: 20px;
   color: #35705a;
   letter-spacing: 1px;
   white-space: nowrap;

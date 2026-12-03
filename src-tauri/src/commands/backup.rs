@@ -44,7 +44,7 @@ fn dump_backup(conn: &Connection) -> Result<Backup, String> {
     let students = {
         let mut stmt = conn
             .prepare(
-                "SELECT id, class_id, student_no, name, gender, note, status, created_at
+                "SELECT id, class_id, student_no, name, gender, note, status, created_at, identity_number, height_cm, weight_kg
                  FROM students ORDER BY id",
             )
             .map_err(|e| e.to_string())?;
@@ -59,6 +59,9 @@ fn dump_backup(conn: &Connection) -> Result<Backup, String> {
                     note: row.get(5)?,
                     status: row.get(6)?,
                     created_at: row.get(7)?,
+                    identity_number: row.get(8)?,
+                    height_cm: row.get(9)?,
+                    weight_kg: row.get(10)?,
                 })
             })
             .map_err(|e| e.to_string())?;
@@ -206,9 +209,9 @@ pub fn import_backup(app: AppHandle, db: State<'_, Db>) -> Result<String, String
     }
     for s in &backup.students {
         tx.execute(
-            "INSERT INTO students (id, class_id, student_no, name, gender, note, status, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-            params![s.id, s.class_id, s.student_no, s.name, s.gender, s.note, s.status, s.created_at],
+            "INSERT INTO students (id, class_id, student_no, name, gender, note, status, created_at, identity_number, height_cm, weight_kg)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            params![s.id, s.class_id, s.student_no, s.name, s.gender, s.note, s.status, s.created_at, s.identity_number, s.height_cm, s.weight_kg],
         )
         .map_err(|e| e.to_string())?;
     }

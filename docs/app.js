@@ -1,6 +1,6 @@
-import { connectCloud, mergeTeaching, validTeaching } from "./cloud.js?v=4";
-import { levels, lessons, sections } from "./materials.js?v=4";
-import { standards } from "./standards-data.js?v=4";
+import { connectCloud, mergeTeaching, validTeaching } from "./cloud.js?v=5";
+import { levels, lessons, sections } from "./materials.js?v=5";
+import { standards } from "./standards-data.js?v=5";
 const KEY = "tiyu-zhijiao-mobile-data-v1";
 const days = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
 const items = { "跳绳": "次", "50米跑": "秒", "坐位体前屈": "厘米", "立定跳远": "厘米", "肺活量": "毫升", "仰卧起坐": "次" };

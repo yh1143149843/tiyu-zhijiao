@@ -1,7 +1,7 @@
-const CACHE = "tiyu-zhijiao-mobile-4";
+const CACHE = "tiyu-zhijiao-mobile-5";
 const ENTRY = "./index.html";
-const FILES = [ENTRY, "./style.css?v=4", "./app.js?v=4", "./cloud.js?v=4",
-  "./materials.js?v=4", "./standards-data.js?v=4", "./app.webmanifest", "./icon-192.png", "./icon-512.png"];
+const FILES = [ENTRY, "./style.css?v=5", "./app.js?v=5", "./cloud.js?v=5",
+  "./materials.js?v=5", "./standards-data.js?v=5", "./app.webmanifest", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", event => {
   const requests = FILES.map(path => new Request(new URL(path, self.registration.scope), {cache:"reload"}));

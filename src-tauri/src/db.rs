@@ -42,6 +42,7 @@ const MIGRATIONS: &[(&str, &str)] = &[
     ),
     ("011_teacher_details", include_str!("../migrations/011_teacher_details.sql")),
     ("012_teaching_sync", include_str!("../migrations/012_teaching_sync.sql")),
+    ("013_student_measurements", include_str!("../migrations/013_student_measurements.sql")),
 ];
 
 pub fn init(db_path: &Path) -> rusqlite::Result<Connection> {

@@ -1,4 +1,9 @@
 <script setup lang="ts">
+import { useRoute } from "vue-router";
+import AppearanceSettings from "../components/AppearanceSettings.vue";
+import TeacherProfileView from "./TeacherProfileView.vue";
+const route = useRoute();
+import { orderedNavigation, savedNavigationOrder } from "../utils/navigation";
 import { computed, h, onMounted, ref } from "vue";
 import {
   NAlert,
@@ -389,20 +394,6 @@ async function importBackup() {
 const menuOrder = ref<string[]>([]);
 const menuOrderLoading = ref(false);
 const menuOrderSaving = ref(false);
-const MENU_LABELS: { key: string; label: string }[] = [
-  { key: "/classes", label: "我的班级" },
-  { key: "/scores", label: "成绩记录" },
-  { key: "/teaching-plans", label: "教学计划" },
-  { key: "/teaching-summaries", label: "教学总结" },
-  { key: "/teacher-profile", label: "教师档案" },
-  { key: "/schedule", label: "我的课表" },
-  { key: "/electives", label: "扬长课" },
-  { key: "/teams", label: "训练队" },
-  { key: "/analytics", label: "数据中心" },
-  { key: "/ai-assistant", label: "AI 助手" },
-  { key: "/settings", label: "设置" },
-];
-
 async function loadMenuOrder() {
   menuOrderLoading.value = true;
   try {
@@ -415,16 +406,15 @@ async function loadMenuOrder() {
 }
 
 const menuOrderRows = computed(() =>
-  MENU_LABELS.map((m) => {
-    const pos = menuOrder.value.indexOf(m.key);
-    return { key: m.key, label: m.label, pos: pos < 0 ? 999 : pos };
-  }).sort((a, b) => a.pos - b.pos)
+  orderedNavigation(menuOrder.value).flatMap(group =>
+    group.entries.map(entry => ({ ...entry, group: group.label }))
+  )
 );
 
 function moveMenu(row: { key: string }, dir: -1 | 1) {
   const idx = menuOrderRows.value.findIndex((r) => r.key === row.key);
   const target = idx + dir;
-  if (target < 0 || target >= menuOrderRows.value.length) return;
+  if (menuOrderRows.value[target]?.group !== menuOrderRows.value[idx]?.group) return;
   const arr = menuOrderRows.value.map((r) => r.key);
   const [item] = arr.splice(idx, 1);
   arr.splice(target, 0, item);
@@ -444,7 +434,7 @@ function onDragOver(i: number) {
 }
 function onDropAt(i: number) {
   const from = dragIndex.value;
-  if (from < 0 || from === i) {
+  if (from < 0 || from === i || menuOrderRows.value[from]?.group !== menuOrderRows.value[i]?.group) {
     dragIndex.value = -1;
     dragOverIndex.value = -1;
     return;
@@ -464,8 +454,9 @@ function onDragEnd() {
 async function saveMenuOrder() {
   menuOrderSaving.value = true;
   try {
-    await api.saveMenuOrder(menuOrder.value);
-    message.success("导航顺序已保存(重启后立即生效)");
+    await api.saveMenuOrder(menuOrderRows.value.map(row => row.key));
+    savedNavigationOrder.value = menuOrderRows.value.map(row => row.key);
+    message.success("导航顺序已保存，侧栏已更新");
   } catch (e) {
     message.error(String(e));
   } finally {
@@ -483,7 +474,9 @@ onMounted(() => {
   <div>
     <h2 style="margin-top: 0">设置</h2>
 
-    <n-tabs type="line" animated>
+    <n-tabs :key="String(route.query.tab ?? 'items')" :default-value="route.query.tab === 'profile' ? 'profile' : 'items'" type="line" animated>
+      <n-tab-pane name="appearance" tab="外观"><AppearanceSettings /></n-tab-pane>
+      <n-tab-pane name="profile" tab="教师资料"><TeacherProfileView /></n-tab-pane>
       <n-tab-pane name="items" tab="项目库">
         <n-alert type="info" :show-icon="false" style="margin-bottom: 12px">
           内置国家体测全部项目:体重指数(BMI)、肺活量、50米跑、坐位体前屈、1分钟跳绳、立定跳远、
@@ -512,12 +505,11 @@ onMounted(() => {
 
       <n-tab-pane name="menu" tab="导航排序">
         <n-alert type="info" :show-icon="false" style="margin-bottom: 12px">
-          调整左侧导航和首页卡片的展示顺序(「工作台」固定在最前)。
-          <b>按住条目直接上下拖动</b>即可排序,也可用右侧箭头微调;
-          保存后侧边栏与首页立即按新顺序显示。
+          在同一分类内拖动条目或使用上下按钮。保存后侧栏立即更新。
         </n-alert>
         <n-space vertical style="max-width: 560px">
           <template v-for="(row, i) in menuOrderRows" :key="row.key">
+            <strong v-if="menuOrderRows[i - 1]?.group !== row.group">{{ row.group }}</strong>
             <n-card
               size="small"
               :bordered="true"
@@ -535,13 +527,13 @@ onMounted(() => {
                   <n-button
                     size="small"
                     tertiary
-                    :disabled="i === 0"
+                    :disabled="menuOrderRows[i - 1]?.group !== row.group"
                     @click="moveMenu(row, -1)"
                   >↑ 上移</n-button>
                   <n-button
                     size="small"
                     tertiary
-                    :disabled="i === menuOrderRows.length - 1"
+                    :disabled="menuOrderRows[i + 1]?.group !== row.group"
                     @click="moveMenu(row, 1)"
                   >↓ 下移</n-button>
                 </n-space>

@@ -22,6 +22,8 @@ import {
   useMessage,
   type DataTableColumns,
 } from "naive-ui";
+import { rosterScoreNames } from "../utils/rosterScores";
+import type { Student } from "../types";
 import { api } from "../api";
 import { useAppStore } from "../stores/app";
 import { evaluateScore, STANDARD_GRADES } from "../utils/standard";
@@ -108,6 +110,13 @@ const entryDateTs = ref<number>(Date.now());
 const entryRound = ref<number>(1);
 const sheet = ref<ScoreSheetRow[]>([]);
 const sheetLoading = ref(false);
+const entryStudents = ref<Record<number, Student>>({});
+const otherResults = ref<Record<number, Record<number, number | null>>>({});
+let sheetRequest = 0;
+const rosterItems = computed(() => rosterScoreNames.map(names => ({
+  name: names[0],
+  item: names.map(name => items.value.find(item => item.name === name)).find(Boolean),
+})));
 /** 录入值:双值项目(视力)存 {v1:左眼, v2:右眼},单值项目用 v1 */
 const editingValues = ref<Record<number, { v1: number | null; v2: number | null }>>({});
 /** 标准分等级筛选:all=全部 */
@@ -115,22 +124,31 @@ const filterLevel = ref<"all" | "优秀" | "良好" | "及格" | "不及格" | "
 
 async function loadSheet() {
   if (!classId.value || !itemId.value) return;
+  const request = ++sheetRequest;
+  const cls = classId.value;
+  const selected = itemId.value;
+  const date = fmtDate(entryDateTs.value);
+  const round = entryRound.value;
   sheetLoading.value = true;
   try {
-    const rows = await api.listClassSheet(
-      classId.value,
-      itemId.value,
-      fmtDate(entryDateTs.value),
-      entryRound.value
-    );
-    sheet.value = rows;
-    editingValues.value = {};
-    for (const r of rows)
-      editingValues.value[r.student_id] = { v1: r.value, v2: r.value2 ?? null };
+    const [rows, students, results] = await Promise.all([
+      api.listClassSheet(cls, selected, date, round),
+      api.listStudents(cls),
+      Promise.all(rosterItems.value.filter(({ item }) => item && item.id !== selected).map(async ({ item }) => {
+        const data = await api.listClassSheet(cls, item!.id, date, round);
+        return [item!.id, Object.fromEntries(data.map(row => [row.student_id, row.value]))] as const;
+      })),
+    ]);
+    if (request !== sheetRequest) return;
+    entryStudents.value = Object.fromEntries(students.map(student => [student.id, student]));
+    const rank = new Map(students.map((student, i) => [student.id, i]));
+    sheet.value = [...rows].sort((a, b) => (rank.get(a.student_id) ?? 0) - (rank.get(b.student_id) ?? 0));
+    otherResults.value = Object.fromEntries(results);
+    editingValues.value = Object.fromEntries(rows.map(row => [row.student_id, { v1: row.value, v2: row.value2 ?? null }]));
   } catch (e) {
-    message.error(String(e));
+    if (request === sheetRequest) message.error(String(e));
   } finally {
-    sheetLoading.value = false;
+    if (request === sheetRequest) sheetLoading.value = false;
   }
 }
 
@@ -183,24 +201,31 @@ async function saveAll() {
   }
 }
 
-function scoreTag(evalResult: ReturnType<typeof evalFor>) {
-  if (!evalResult) return "—";
-  if (!evalResult.hasStandard) return "无标准";
-  const type = evalResult.level === "优秀" ? "success" : evalResult.level === "良好" ? "info" : evalResult.level === "及格" ? "warning" : "error";
-  return h(
-    NTag,
-    { size: "small", type, bordered: false, style: "margin-right: 4px" },
-    { default: () => `${evalResult.score}分·${evalResult.level}` }
-  );
-}
-
 const entryColumns = computed<DataTableColumns<ScoreSheetRow>>(() => {
   const base: DataTableColumns<ScoreSheetRow> = [
-    { title: "学号", key: "student_no", width: 100 },
-    { title: "姓名", key: "student_name", minWidth: 110 },
-    { title: "性别", key: "gender", width: 60 },
+    { title: "序号", key: "index", width: 65, render: row => sheet.value.indexOf(row) + 1 },
+    { title: "姓名", key: "student_name", width: 105 },
+    { title: "性别", key: "gender", width: 65 },
+    { title: "身份证号码", key: "identity_number", width: 135, render(row) {
+      const value = entryStudents.value[row.student_id]?.identity_number;
+      return value ? `••••••${value.slice(-4)}` : "—";
+    } },
+    { title: "身高 (cm)", key: "height_cm", width: 90, render: row => entryStudents.value[row.student_id]?.height_cm ?? "—" },
+    { title: "体重 (kg)", key: "weight_kg", width: 90, render: row => entryStudents.value[row.student_id]?.weight_kg ?? "—" },
   ];
-  const cols: DataTableColumns<ScoreSheetRow> = [...base];
+  function entryValue(row: ScoreSheetRow) {
+    const e = editingValues.value[row.student_id] ?? { v1: null, v2: null };
+    return h(NInputNumber, {
+      value: e.v1,
+      "onUpdate:value": (v: number | null) => { editingValues.value[row.student_id] = { v1: v, v2: null }; },
+      placeholder: "输入成绩", size: "small", clearable: true, min: 0,
+    });
+  }
+  const cols: DataTableColumns<ScoreSheetRow> = [...base, ...rosterItems.value.map(({ name, item }) => ({
+    title: name, key: name, width: 124,
+    render: (row: ScoreSheetRow) => item && item.id === itemId.value
+      ? entryValue(row) : item ? otherResults.value[item.id]?.[row.student_id] ?? "—" : "—",
+  }))];
   if (selectedItem.value?.multi_value === 1) {
     // 视力等双值项目:左眼 / 右眼两个独立列,方便看清
     cols.push(
@@ -245,36 +270,9 @@ const entryColumns = computed<DataTableColumns<ScoreSheetRow>>(() => {
         },
       }
     );
-  } else {
-    cols.push({
-      title: "成绩" + (selectedItem.value?.unit ? `(${selectedItem.value.unit})` : ""),
-      key: "value",
-      width: 150,
-      render(row) {
-        const e = editingValues.value[row.student_id] ?? { v1: null, v2: null };
-        return h(NInputNumber, {
-          value: e.v1,
-          "onUpdate:value": (v: number | null) => {
-            editingValues.value[row.student_id] = { v1: v, v2: null };
-          },
-          placeholder: "输入成绩",
-          style: "width: 130px",
-          clearable: true,
-          min: 0,
-        });
-      },
-    });
+  } else if (selectedItem.value && !rosterItems.value.some(({ item }) => item?.id === itemId.value)) {
+    cols.push({ title: selectedItem.value.name, key: "selected-score", width: 135, render: entryValue });
   }
-  cols.push({
-    title: "标准分",
-    key: "std",
-    width: 160,
-    render(row) {
-      const r = evalFor(row);
-      if (selectedItem.value?.multi_value === 1) return "无标准(仅记录)";
-      return r && r.hasStandard ? scoreTag(r) : r ? "无标准" : "—";
-    },
-  });
   return cols;
 });
 
@@ -1021,8 +1019,10 @@ onUnmounted(() => {
         <n-alert v-if="selectedItem?.multi_value === 1" type="info" style="margin-bottom: 10px">
           当前为健康检查项目(视力等):在「左眼」「右眼」列录入数值(如 5.0)后点「保存全部」即可,无评分标准,保存后可在班级成绩单查看。
         </n-alert>
+        <p style="color: #5f6670">表格显示所选日期和轮次的成绩，切换上方项目可编辑对应列。</p>
         <n-data-table
           :columns="entryColumns"
+          :scroll-x="1350"
           :data="filteredSheet"
           :loading="sheetLoading"
           :row-key="(r: ScoreSheetRow) => r.student_id"

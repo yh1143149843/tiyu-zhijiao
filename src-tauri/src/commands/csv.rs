@@ -2,7 +2,7 @@ use crate::Db;
 use crate::models::{
     CsvImportResult, ScoreImportRow, ScoreParseRow, StudentImportRow, StudentParseRow,
 };
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 use std::io::{Read, Write};
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::DialogExt;
@@ -698,17 +698,7 @@ pub fn import_students_docx(
         .map_err(|e| format!("读取文档内容失败:{e}"))?;
 
     let blocks = split_blocks(&xml);
-    let parsed = parse_student_rows(&blocks);
-    let rows: Vec<StudentImportRow> = parsed
-        .into_iter()
-        .map(|(no, name, gender, status, note)| StudentImportRow {
-            student_no: no,
-            name,
-            gender,
-            note,
-            status,
-        })
-        .collect();
+    let rows = parse_roster_rows(&blocks);
     if rows.is_empty() {
         return Err("文档中没有识别到学生行,请检查表格是否有 学号/姓名/性别 等表头".to_string());
     }
@@ -755,18 +745,11 @@ pub fn pick_students_file(app: AppHandle) -> Result<Option<String>, String> {
 #[tauri::command]
 pub fn parse_students_file(path: String) -> Result<Vec<StudentParseRow>, String> {
     let rows = read_student_rows(&path)?;
-    let parsed = parse_student_rows(&rows);
-    let mut out: Vec<StudentParseRow> = parsed
-        .into_iter()
-        .map(|(no, name, gender, status, note)| StudentParseRow {
-            student_no: no,
-            name,
-            gender,
-            note,
-            status,
-            ok: true,
-        })
-        .collect();
+    let mut out: Vec<StudentParseRow> = parse_roster_rows(&rows).into_iter().map(|row| StudentParseRow {
+        student_no: row.student_no, name: row.name, gender: row.gender, note: row.note, status: row.status,
+        identity_number: row.identity_number, height_cm: row.height_cm, weight_kg: row.weight_kg,
+        measurements: row.measurements, ok: true,
+    }).collect();
     if out.is_empty() {
         // 一行都识别不出:把剩余行原样列出并标记无法识别,方便用户看到问题
         let mut seen = 0usize;
@@ -784,6 +767,7 @@ pub fn parse_students_file(path: String) -> Result<Vec<StudentParseRow>, String>
                 gender: None,
                 note: None,
                 status: None,
+                identity_number: None, height_cm: None, weight_kg: None, measurements: Default::default(),
                 ok: false,
             });
             seen += 1;
@@ -814,21 +798,61 @@ pub fn import_students_file(
     path: String,
 ) -> Result<CsvImportResult, String> {
     let rows = read_student_rows(&path)?;
-    let parsed = parse_student_rows(&rows);
-    let list: Vec<StudentImportRow> = parsed
-        .into_iter()
-        .map(|(no, name, gender, status, note)| StudentImportRow {
-            student_no: no,
-            name,
-            gender,
-            note,
-            status,
-        })
-        .collect();
+    let list = parse_roster_rows(&rows);
     if list.is_empty() {
         return Err("文件中没有识别到学生行,请检查是否有 学号/姓名/性别 等表头".to_string());
     }
     import_students_rows_inner(&db, class_id, &list)
+}
+
+const ROSTER_ITEMS: &[(&str, &[&str])] = &[
+    ("肺活量", &["肺活量"]),
+    ("50米跑", &["50米跑", "50m跑"]),
+    ("坐位体前屈", &["坐位体前屈", "坐姿体前屈"]),
+    ("1分钟跳绳", &["跳绳"]),
+    ("1分钟仰卧起坐", &["仰卧起坐"]),
+    ("50米×8往返跑", &["50米×8", "50米x8", "50米*8", "50米8", "8×50米", "8x50米"]),
+];
+
+fn parse_roster_rows(rows: &[Vec<String>]) -> Vec<StudentImportRow> {
+    let header = rows.iter().enumerate().find_map(|(index, row)| {
+        let map = detect_header(row)?;
+        let name = row.get(map.name?)?.trim();
+        matches!(name, "姓名" | "学生姓名" | "学生名字" | "名字").then_some((index, row, map))
+    });
+    let Some((start, headings, map)) = header else {
+        return parse_student_rows(rows).into_iter().map(|(student_no,name,gender,status,note)| StudentImportRow {
+            student_no,name,gender,status,note,identity_number:None,height_cm:None,weight_kg:None,measurements:Default::default(),
+        }).collect();
+    };
+    let headings: Vec<_> = headings.iter().map(|text| text.to_lowercase().replace('＊', "*").replace('✕', "×").replace('ｘ', "x").split_whitespace().collect::<String>()).collect();
+    let find = |names: &[&str]| headings.iter().position(|header| {
+        !cell_contains(header, &["标准分", "得分", "等级", "评分"]) && cell_contains(header, names)
+    });
+    let identity = find(&["身份证", "证件号码", "证件号", "公民身份号码"]);
+    let height = find(&["身高"]);
+    let weight = find(&["体重"]);
+    rows[start+1..].iter().filter_map(|cells| {
+        let (student_no, name, mut gender, status, note) = parse_student_row_h(cells, &map)?;
+        if matches!(name.as_str(), "姓名" | "学生姓名" | "合计" | "平均") { return None; }
+        let identity_number = cell_at(cells, identity).map(|s| s.trim_start_matches('\'').trim().to_owned());
+        if gender.is_none() {
+            gender = identity_number.as_deref().and_then(|id| {
+                let bytes = id.as_bytes();
+                if bytes.len() != 18 || !bytes[..17].iter().all(u8::is_ascii_digit) || !(bytes[17].is_ascii_digit() || matches!(bytes[17], b'X' | b'x')) { return None; }
+                Some(if (bytes[16] - b'0') % 2 == 0 { "女" } else { "男" }.to_string())
+            });
+        }
+        let parse = |index| cell_at(cells, index).and_then(|text| parse_number_or_time(&text)).filter(|value| value.is_finite() && *value >= 0.0);
+        Some(StudentImportRow {
+            student_no, name, gender, status, note, identity_number,
+            height_cm: parse(height).filter(|value| *value > 0.0),
+            weight_kg: parse(weight).filter(|value| *value > 0.0),
+            measurements: ROSTER_ITEMS.iter().filter_map(|(name, aliases)| {
+                parse(find(aliases)).map(|value| (name.to_string(), value))
+            }).collect(),
+        })
+    }).collect()
 }
 
 /// 共享的写库逻辑(供 import_students_rows / import_students_file / import_students_docx 复用)
@@ -859,31 +883,46 @@ fn import_students_rows_inner(
             .as_deref()
             .map(normalize_status)
             .unwrap_or_else(|| "在班".to_string());
-        if let Some(student_no) = no {
-            let existing: Option<i64> = tx
-                .query_row(
-                    "SELECT id FROM students WHERE class_id = ?1 AND student_no = ?2 LIMIT 1",
-                    params![class_id, student_no],
-                    |r| r.get(0),
-                )
-                .ok();
-            if let Some(sid) = existing {
-                tx.execute(
-                    "UPDATE students SET name = ?1, gender = ?2, note = ?3, status = ?4 WHERE id = ?5",
-                    params![name, gender, note, status, sid],
-                )
-                .map_err(|e| e.to_string())?;
-                updated += 1;
-                continue;
+        let identity = row.identity_number.as_deref().map(str::trim).filter(|value| !value.is_empty());
+        let mut existing = None;
+        if let Some(identity) = identity {
+            existing = tx.query_row("SELECT id FROM students WHERE class_id=?1 AND identity_number=?2", params![class_id, identity], |r| r.get::<_,i64>(0)).optional().map_err(|e| e.to_string())?;
+        }
+        if existing.is_none() {
+            if let Some(student_no) = no {
+                existing = tx.query_row("SELECT id FROM students WHERE class_id=?1 AND student_no=?2 AND name=?3", params![class_id, student_no, name], |r| r.get(0)).optional().map_err(|e| e.to_string())?;
             }
         }
-        tx.execute(
-            "INSERT INTO students (class_id, student_no, name, gender, note, status, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, datetime('now','localtime'))",
-            params![class_id, no, name, gender, note, status],
-        )
-        .map_err(|e| e.to_string())?;
-        inserted += 1;
+        if existing.is_none() {
+            existing = tx.query_row(
+                "SELECT MIN(id) FROM students WHERE class_id=?1 AND name=?2 AND (?3 IS NULL OR identity_number IS NULL OR identity_number=?3) HAVING COUNT(*)=1",
+                params![class_id, name, identity], |r| r.get(0),
+            ).optional().map_err(|e| e.to_string())?;
+        }
+        let sid = if let Some(sid) = existing {
+            tx.execute("UPDATE students SET gender=COALESCE(?1,gender), note=COALESCE(?2,note),
+                 status=COALESCE(?3,status), identity_number=COALESCE(?4,identity_number),
+                 height_cm=COALESCE(?5,height_cm), weight_kg=COALESCE(?6,weight_kg) WHERE id=?7",
+                params![gender, note, row.status.as_ref().map(|_| &status), identity, row.height_cm, row.weight_kg, sid],
+            ).map_err(|e| e.to_string())?;
+            updated += 1;
+            sid
+        } else {
+            tx.execute("INSERT INTO students (class_id,student_no,name,gender,note,status,identity_number,height_cm,weight_kg)
+                VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)",
+                params![class_id,no,name,gender,note,status,identity,row.height_cm,row.weight_kg],
+            ).map_err(|e| e.to_string())?;
+            inserted += 1;
+            tx.last_insert_rowid()
+        };
+        for (item, value) in &row.measurements {
+            if !ROSTER_ITEMS.iter().any(|(name,_)| name == item) || !value.is_finite() || *value < 0.0 { continue; }
+            tx.execute("INSERT INTO scores(student_id,item_id,score_date,round,value)
+                SELECT ?1,id,date('now','localtime'),1,?3 FROM items
+                WHERE name=?2 OR (?2='1分钟跳绳' AND name='跳绳' AND NOT EXISTS (SELECT 1 FROM items WHERE name=?2))
+                ON CONFLICT(student_id,item_id,score_date,round) DO NOTHING", params![sid,item,value],
+            ).map_err(|e| e.to_string())?;
+        }
     }
     tx.commit().map_err(|e| e.to_string())?;
     Ok(CsvImportResult {
@@ -1054,8 +1093,8 @@ fn pick_open_path(app: &AppHandle) -> Result<std::path::PathBuf, String> {
 
 fn normalize_gender(s: &str) -> Option<String> {
     match s.trim() {
-        "男" | "M" | "m" | "male" | "Male" => Some("男".to_string()),
-        "女" | "F" | "f" | "female" | "Female" => Some("女".to_string()),
+        "男" | "男性" | "1" | "M" | "m" | "male" | "Male" => Some("男".to_string()),
+        "女" | "女性" | "2" | "F" | "f" | "female" | "Female" => Some("女".to_string()),
         _ => None,
     }
 }

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { NAlert, NButton, NForm, NFormItem, NInput, NSelect, NSpace } from "naive-ui";
+import { useRoute } from "vue-router";
 import { api } from "../api";
 import type { AiConfig, AiMessage, AiMode, AiWebSource } from "../types";
 
@@ -19,7 +20,8 @@ const providers = [
 type Turn = AiMessage & { sources?: AiWebSource[]; records?: string | null; checkedAt?: string };
 const config = ref<AiConfig>({ provider: "deepseek", base_url: "", model: "", api_key: "" });
 const engine = ref(localStorage.getItem("tiyu.ai.engine") === "cloud" ? "cloud" : "local");
-const mode = ref<AiMode>("chat");
+const route = useRoute();
+const mode = ref<AiMode>(route.query.mode === "data" ? "data" : "chat");
 const current = computed(() => modes.find(item => item.value === mode.value)!);
 const local = computed(() => mode.value === "data" || engine.value === "local");
 const key = computed(() => JSON.stringify(["tiyu.ai.v2", mode.value, local.value ? "local" : config.value.base_url, local.value ? "" : config.value.model]));
@@ -144,7 +146,10 @@ async function open(url: string) {
 onMounted(async () => {
   try { config.value = await api.getAiConfig(); }
   catch (e) { settingsError.value = explain(e); }
-  finally { ready.value = true; }
+  finally {
+    if (typeof route.query.q === "string" && !input.value) input.value = route.query.q;
+    ready.value = true;
+  }
 });
 </script>
 

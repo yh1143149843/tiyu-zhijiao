@@ -26,15 +26,17 @@ fn start_server() -> Result<(u16, String), String> {
             return Ok((running.port, running.key.clone()));
         }
     }
-    let root = std::env::var_os("LOCALAPPDATA")
-        .map(PathBuf::from)
-        .ok_or("找不到 Windows 本机应用数据目录。")?
-        .join("TiyuZhijiao").join("ai");
+    let bundled = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|dir| dir.join("ai")));
+    let root = bundled.filter(|dir| dir.join("runtime/llama-server.exe").is_file()
+        && dir.join(format!("{MODEL}.gguf")).is_file())
+        .or_else(|| std::env::var_os("LOCALAPPDATA")
+        .map(|path| PathBuf::from(path).join("TiyuZhijiao").join("ai")))
+        .ok_or("找不到 Windows 本机应用数据目录。")?;
     let runtime = root.join("runtime");
     let exe = runtime.join("llama-server.exe");
     let model = root.join(format!("{MODEL}.gguf"));
     if !exe.is_file() || !model.is_file() {
-        return Err("本机模型文件缺失。请重新运行项目中的 scripts/install_local_ai.ps1。".into());
+        return Err("本机模型文件缺失。请安装 GitHub 发布页的 Windows 含 AI 安装包。".into());
     }
     let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| e.to_string())?;
     let port = listener.local_addr().map_err(|e| e.to_string())?.port();

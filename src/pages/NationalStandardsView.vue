@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
-import { NSelect, NSpace, NTag, NSpin, useMessage } from "naive-ui";
+import { NButton, NSelect, NSpace, NTag, NSpin, useMessage } from "naive-ui";
 import { api } from "../api";
 import { STANDARD_GRADES } from "../utils/standard";
 import type { Item, StandardRow } from "../types";
@@ -28,7 +28,7 @@ async function loadAllStandards() {
   try {
     const map: Record<number, StandardRow[]> = {};
     for (const it of items.value) {
-      map[it.id] = await api.listStandards(it.id).catch(() => []);
+      map[it.id] = await api.listStandards(it.id);
     }
     stdByItem.value = map;
     tableLoaded.value = true;
@@ -112,6 +112,33 @@ function cellText(it: Item, g: string, row: TableRow): string {
   return String(s.threshold);
 }
 
+const exporting = ref(false);
+const hasGradeData = computed(() => tableRows.value.some(row => Object.values(row.cells).some(Boolean)));
+
+async function downloadGrade() {
+  if (exporting.value || !hasGradeData.value) return;
+  const grade = tableGrade.value;
+  const header = ["年级", "等级", "单项得分", ...items.value.flatMap(it =>
+    ["男", "女"].map(g => `${it.name}（${[g, it.unit].filter(Boolean).join("，")}）`)
+  )];
+  const records = tableRows.value.map(row => [
+    grade, row.level, String(row.score),
+    ...items.value.flatMap(it => ["男", "女"].map(g => cellText(it, g, row))),
+  ]);
+  const csv = [header, ...records].map(record => record.map(value =>
+    '"' + (/^[=+@\-]/.test(value) ? "'" : "") + value.replaceAll('"', '""') + '"'
+  ).join(",")).join("\r\n");
+  exporting.value = true;
+  try {
+    const saved = await api.saveTextFile(csv, `国家体育标准-${grade}.csv`);
+    if (saved) message.success(`已保存${grade}标准`);
+  } catch (error) {
+    if (!String(error).includes("取消")) message.error(String(error));
+  } finally {
+    exporting.value = false;
+  }
+}
+
 /** 总表单元格文字颜色:不测/—/无标准 用浅灰弱化 */
 function cellColor(it: Item, g: string, row: TableRow): string {
   const t = cellText(it, g, row);
@@ -133,6 +160,7 @@ function cellColor(it: Item, g: string, row: TableRow): string {
             style="width: 140px"
             @update:value="loadAllStandards"
           />
+          <n-button :disabled="tableLoading || !hasGradeData" :loading="exporting" @click="downloadGrade">下载{{ tableGrade }}标准（CSV）</n-button>
           <n-tag size="small" :bordered="false">《国家学生体质健康标准(2014年修订)》</n-tag>
           <span style="color: #5f6670; font-size: 12px">
             达标线可直接在「项目库 → 评分标准」中微调;总表仅展示

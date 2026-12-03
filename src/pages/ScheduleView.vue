@@ -4,6 +4,7 @@ import { convertFileSrc } from "@tauri-apps/api/core";
 import {
   NButton,
   NCard,
+  NCheckbox,
   NEmpty,
   NInput,
   NModal,
@@ -11,13 +12,17 @@ import {
   NSelect,
   NSpace,
   NTag,
+  useDialog,
   useMessage,
 } from "naive-ui";
+import WeeklySchedule from "../components/WeeklySchedule.vue";
+import { recognizeGrid } from "../utils/schedulePhoto";
 import { api } from "../api";
 import { useFileDrop, type DropPayload } from "../composables/useFileDrop";
 import type { ScheduleBlank, ScheduleCell, ScheduleCellPayload, ScheduleFile } from "../types";
 
 const message = useMessage();
+const dialog = useDialog();
 
 const days = [
   { v: 1, label: "周一" },
@@ -37,15 +42,15 @@ const uploading = ref(false);
 const parsing = ref(false);
 const previewFile = ref<string | null>(null);
 const savingAll = ref(false);
+const clearing = ref(false);
+const pendingCellSaves = new Set<ReturnType<typeof api.saveScheduleCell>>();
 const blanks = ref<ScheduleBlank[]>([]);
 const dragging = ref(false);
 const editing = ref(false);
 const populated = computed(() => Object.values(cells.value).filter(c => c.subject.trim()));
-const visibleDays = computed(() => editing.value ? days : days.filter(d => d.v <= 5 || populated.value.some(c => c.day_of_week === d.v)));
-const displayPeriods = computed(() => Math.max(1, ...populated.value.map(c => c.period), ...blanks.value.map(b => b.after)));
 const supported = (name: string) => /\.(csv|txt|xlsx|xls)$/i.test(name);
 async function importSaved(file: ScheduleFile) {
-  if (uploading.value || parsing.value) return;
+  if (uploading.value || parsing.value || clearing.value) return;
   parsing.value = true;
   try {
     const path = await api.scheduleFilePath(file.stored_name);
@@ -68,9 +73,12 @@ function cellAt(day: number, period: number): ScheduleCellPayload {
 
 /** 输入失焦后自动保存;科目为空则删除该格 */
 async function saveCell(day: number, period: number) {
+  if (clearing.value) return;
   const c = cellAt(day, period);
+  const saving = api.saveScheduleCell({ ...c });
+  pendingCellSaves.add(saving);
   try {
-    await api.saveScheduleCell({ ...c });
+    await saving;
   } catch (e) {
     const msg = String(e);
     if (msg.includes("__cleared")) {
@@ -78,7 +86,32 @@ async function saveCell(day: number, period: number) {
     } else {
       message.error(String(e));
     }
+  } finally {
+    pendingCellSaves.delete(saving);
   }
+}
+
+function confirmClear() {
+  dialog.warning({
+    title: "清空所有课程",
+    content: "将删除一周内的所有课程。已上传的附件和空白行设置会保留。清空后无法撤销。",
+    positiveText: "清空所有课程",
+    negativeText: "取消",
+    async onPositiveClick() {
+      if (uploading.value || parsing.value || savingAll.value || clearing.value || editing.value) return;
+      clearing.value = true;
+      try {
+        await Promise.allSettled(pendingCellSaves);
+        const count = await api.clearScheduleCells();
+        cells.value = {};
+        message.success(`已清空 ${count} 节课程`);
+      } catch (error) {
+        message.error(String(error));
+      } finally {
+        clearing.value = false;
+      }
+    },
+  });
 }
 
 /** 保存全部:遍历所有非空格子批量落库 */
@@ -113,7 +146,7 @@ async function loadBlanks() {
 
 async function saveBlanks() {
   try {
-    await api.saveScheduleBlanks(blanks.value.filter((b) => b.after >= 1 && b.after <= periodCount.value));
+    await api.saveScheduleBlanks(blanks.value.filter((b) => b.after >= 0 && b.after <= periodCount.value));
   } catch (e) {
     message.error(String(e));
   }
@@ -176,6 +209,58 @@ async function openFile(f: ScheduleFile) {
   }
 }
 
+const photoDraft = ref<ReturnType<typeof recognizeGrid> | null>(null);
+const reviewPhoto = ref(false);
+const photoImage = ref("");
+const replaceWeek = ref(false);
+function addPhotoCell(day = 1, period = 1) {
+  photoDraft.value?.cells.push({ day_of_week: day, period, subject: "", class_name: "", location: "", note: "" });
+}
+
+async function pickPhoto() {
+  parsing.value = true;
+  try {
+    const [path] = await api.pickAnyFiles(false, "选择课表照片（PNG、JPEG 或 BMP）") ?? [];
+    if (!path) return;
+    if (!/\.(png|jpe?g|bmp)$/i.test(path)) {
+      message.warning("请选择 PNG、JPEG 或 BMP 图片");
+      return;
+    }
+    const extension = path.split(".").pop()?.toLowerCase();
+    const mime = extension === "png" ? "image/png" : extension === "bmp" ? "image/bmp" : "image/jpeg";
+    const [grid, image] = await Promise.all([api.recognizeSchedulePhoto(path), api.readFileBase64(path)]);
+    const draft = recognizeGrid(grid);
+    photoImage.value = `data:${mime};base64,${image}`;
+    replaceWeek.value = false;
+    if (!draft.cells.length) {
+      message.warning("未识别出课程。请裁掉课表外的内容，使用正拍、边框完整的周课表照片或截图。");
+    }
+    photoDraft.value = draft;
+    reviewPhoto.value = true;
+  } catch (error) {
+    message.error(String(error));
+  } finally {
+    parsing.value = false;
+  }
+}
+
+async function importPhoto() {
+  const draft = photoDraft.value;
+  if (!draft || parsing.value) return;
+  parsing.value = true;
+  try {
+    await api.importSchedulePhoto(draft.cells, draft.blanks.filter(blank => blank.text.trim()), replaceWeek.value);
+    reviewPhoto.value = false;
+    editing.value = false;
+    await load();
+    message.success(`已导入 ${draft.cells.length} 项课程安排`);
+  } catch (error) {
+    message.error(String(error));
+  } finally {
+    parsing.value = false;
+  }
+}
+
 async function pickFile() {
   const picked = await api.pickAnyFiles(false, "选择课表文件(图片 / Excel / Word / CSV 等)");
   if (!picked || picked.length === 0) return;
@@ -219,6 +304,7 @@ function onDrop(ev: DropPayload) {
 const stopDrop = useFileDrop(onDrop);
 
 async function uploadPaths(paths: string[]) {
+  if (clearing.value) return;
   if (uploading.value || parsing.value) return;
   uploading.value = true;
   try {
@@ -265,36 +351,46 @@ onUnmounted(() => {
         </p>
       </div>
       <n-space>
-        <n-button :loading="uploading" @click="pickFile">导入课表</n-button>
-        <n-button @click="editing = !editing">{{ editing ? "返回周课表" : "编辑课表" }}</n-button>
+        <n-button :loading="uploading" :disabled="parsing || clearing" @click="pickFile">导入课表</n-button>
+        <n-button :loading="parsing" :disabled="uploading || editing || clearing" @click="pickPhoto">照片识别课表</n-button>
+        <n-button v-if="!editing" type="error" secondary :loading="clearing" :disabled="!populated.length || uploading || parsing || savingAll" @click="confirmClear">一键清空课表</n-button>
+        <n-button :disabled="clearing" @click="editing = !editing">{{ editing ? "返回周课表" : "编辑课表" }}</n-button>
         <n-button v-if="editing" type="primary" :loading="savingAll" @click="saveAll">保存全部课表</n-button>
       </n-space>
     </div>
 
-    <n-card v-if="!editing" size="small" title="周课表" style="margin-bottom:16px">
-      <n-empty v-if="!populated.length" description="导入课表文件后，这里会显示每周的课程与安排。" style="padding:32px 0" />
-      <div v-else class="week-scroll">
-        <table class="week">
-          <thead><tr><th scope="col">节次</th><th v-for="d in visibleDays" :key="d.v" scope="col">{{ d.label }}</th></tr></thead>
-          <tbody>
-            <template v-for="period in displayPeriods" :key="period">
-              <tr>
-                <th scope="row">第{{ period }}节</th>
-                <td v-for="d in visibleDays" :key="d.v">
-                  <div v-if="cells[keyOf(d.v, period)]?.subject.trim()" class="lesson">
-                    <strong>{{ cells[keyOf(d.v, period)].subject }}</strong>
-                    <span v-for="(detail, i) in [cells[keyOf(d.v, period)].class_name, cells[keyOf(d.v, period)].location, cells[keyOf(d.v, period)].note].filter(Boolean)" :key="i">{{ detail }}</span>
-                  </div>
-                  <span v-else class="empty-slot">—</span>
-                </td>
-              </tr>
-              <tr v-for="(item, i) in blanksAfter(period)" :key="'break-' + i" class="week-break">
-                <th scope="row">间隔</th><td :colspan="visibleDays.length">{{ item.text }}</td>
-              </tr>
-            </template>
-          </tbody>
-        </table>
+    <n-modal v-model:show="reviewPhoto" preset="card" title="核对照片识别结果" style="width:min(1200px, 95vw)">
+      <div v-if="photoDraft" class="photo-review">
+        <figure><img :src="photoImage" alt="待识别的原始课表照片" /></figure>
+        <div class="photo-rows">
+        <p>对照原图，补齐漏识别的课程，核对科目、班级与时间。</p>
+        <n-checkbox v-model:checked="replaceWeek">替换整张周课表（包含间隔）</n-checkbox>
+        <p v-if="!replaceWeek">当前模式只更新已列出的星期和节次，其余课程会保留。</p>
+        <n-button size="small" @click="addPhotoCell()">补一节课程</n-button>
+        <n-space v-for="(cell, index) in photoDraft.cells" :key="index" style="margin-bottom:8px" :wrap="true">
+          <n-select v-model:value="cell.day_of_week" :options="days.map(day => ({ value: day.v, label: day.label }))" style="width:94px" aria-label="星期" />
+          <input v-model.number="cell.period" type="number" min="1" max="99" aria-label="节次" style="width:56px" />
+          <n-input v-model:value="cell.subject" placeholder="课程" style="width:120px" />
+          <n-input v-model:value="cell.class_name" placeholder="班级" style="width:110px" />
+          <n-input v-model:value="cell.note" placeholder="时间或备注" style="width:150px" />
+          <n-button size="small" quaternary @click="photoDraft.cells.splice(index, 1)">移除</n-button>
+        </n-space>
+        <n-space v-for="(blank, index) in photoDraft.blanks" :key="'break-' + index" style="margin-top:8px">
+          <span>第 {{ blank.after }} 节后</span>
+          <n-input v-model:value="blank.text" placeholder="间隔安排" />
+        </n-space>
+        </div>
       </div>
+      <template #footer>
+        <n-space justify="end">
+          <n-button :disabled="parsing" @click="reviewPhoto = false">取消</n-button>
+          <n-button type="primary" :loading="parsing" :disabled="!photoDraft?.cells.length" @click="importPhoto">确认导入</n-button>
+        </n-space>
+      </template>
+    </n-modal>
+
+    <n-card v-if="!editing" size="small" title="周课表" style="margin-bottom:16px">
+      <WeeklySchedule :lessons="populated" :blanks="blanks" />
     </n-card>
 
     <n-card size="small" title="课表文件(附件)" style="margin-bottom: 16px">
@@ -435,15 +531,7 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.week-scroll { overflow-x:auto; }
-.week { width:100%; min-width:590px; border-collapse:collapse; table-layout:fixed; font-size:14px; }
-.week th, .week td { border:1px solid #e2ebe5; padding:7px; }
-.week thead th { background:#285b47; color:white; }
-.week thead th:first-child { width:68px; }
-.week tbody th { background:#f5f8f6; color:#456356; }
-.week td { vertical-align:top; }
-.lesson { background:#e8f3ec; color:#214d3c; min-height:34px; border-radius:6px; padding:7px 9px; display:grid; gap:3px; overflow-wrap:anywhere; }
-.lesson span { font-size:12px; }
-.empty-slot { display:block; color:#6d8075; text-align:center; padding:8px; }
-.week-break td, .week-break th { background:#faf6eb; color:#6b572a; }
+.photo-review { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.25fr); gap:12px; }
+.photo-review figure, .photo-rows { margin:0; max-height:60vh; overflow:auto; }
+.photo-review img { display:block; width:100%; min-width:300px; }
 </style>
