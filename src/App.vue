@@ -42,6 +42,7 @@ const themeOverrides = computed<GlobalThemeOverrides>(() => ({
 const expandedGroups = ref(navigation.map(group => group.key));
 const menuOptions = computed<MenuOption[]>(() => [
   { label: () => h("span", { class: "sidebar-home" }, "工作台"), key: "/" },
+  { label: "AI 助手", key: "/ai-assistant" },
   ...orderedNavigation(savedNavigationOrder.value).map(group => ({
     label: () => h("span", { class: "sidebar-category" }, group.label), key: group.key, children: group.entries,
   })),
@@ -56,14 +57,16 @@ const activeKey = computed(() => {
   const p = route.path;
   if (p.startsWith("/classes") || p.startsWith("/student")) return "/classes";
   if (p.startsWith("/scores")) return "/scores";
+  if (p.startsWith("/large-unit")) return "/large-unit";
   if (p.startsWith("/teaching-plans")) return "/teaching-plans";
   if (p.startsWith("/teaching-summaries")) return "/teaching-summaries";
-  if (p.startsWith("/schedule")) return "/schedule";
   if (p.startsWith("/electives")) return "/electives";
   if (p.startsWith("/teams")) return "/teams";
   if (p.startsWith("/analytics")) return "/analytics";
   if (p.startsWith("/ai-assistant")) return "/ai-assistant";
   if (p === "/national-standards" || p === "/materials" || p === "/cloud-sync") return p;
+  if (p.startsWith("/tournament")) return "/tournament";
+  if (p.startsWith("/sports-drawing")) return "/sports-drawing";
   if (p.startsWith("/convert")) return "/convert";
   if (p.startsWith("/settings")) return "/settings";
   return "/";

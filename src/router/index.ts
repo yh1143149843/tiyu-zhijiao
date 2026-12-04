@@ -9,7 +9,9 @@ import StudentDetailView from "../pages/StudentDetailView.vue";
 import ScoresView from "../pages/ScoresView.vue";
 import SettingsView from "../pages/SettingsView.vue";
 import TeachingDocsView from "../pages/TeachingDocsView.vue";
-import ScheduleView from "../pages/ScheduleView.vue";
+import LargeUnitView from "../pages/LargeUnitView.vue";
+import TournamentView from "../pages/TournamentView.vue";
+import SportsDrawingView from "../pages/SportsDrawingView.vue";
 import AIChatView from "../pages/AIChatView.vue";
 import ConvertView from "../pages/ConvertView.vue";
 import PlaceholderView from "../pages/PlaceholderView.vue";
@@ -23,15 +25,18 @@ const router = createRouter({
     { path: "/classes/:id", component: ClassDetailView },
     { path: "/student/:id", component: StudentDetailView },
     { path: "/scores", component: ScoresView },
+    { path: "/large-unit", component: LargeUnitView },
     { path: "/teaching-plans", component: TeachingDocsView, props: { kind: "plan", title: "教学计划" } },
     { path: "/teaching-summaries", component: TeachingDocsView, props: { kind: "summary", title: "教学总结" } },
     { path: "/teacher-profile", redirect: { path: "/settings", query: { tab: "profile" } } },
-    { path: "/schedule", component: ScheduleView },
+    { path: "/schedule", redirect: "/" },
     { path: "/ai-assistant", component: AIChatView },
     { path: "/national-standards", component: NationalStandardsView },
     { path: "/cloud-sync", component: CloudSyncView },
     { path: "/login", redirect: "/cloud-sync" },
     { path: "/materials", component: MaterialsView },
+    { path: "/tournament", component: TournamentView },
+    { path: "/sports-drawing", component: SportsDrawingView },
     { path: "/convert", component: ConvertView },
     {
       path: "/electives",

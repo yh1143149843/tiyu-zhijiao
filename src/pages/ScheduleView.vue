@@ -41,9 +41,41 @@ const fileUrls = ref<Record<string, string>>({});
 const uploading = ref(false);
 const parsing = ref(false);
 const previewFile = ref<string | null>(null);
-const savingAll = ref(false);
+const emit = defineEmits<{ changed: [lessons: ScheduleCellPayload[]] }>();
+const draft = ref<ScheduleCellPayload | null>(null);
+type CellColors = { background: string; foreground: string };
+const colorKey = "tiyu.schedule.cell-colors.v1";
+const colorOptions = [
+  { label:"默认", value:"" }, { label:"黄", value:"yellow" }, { label:"绿", value:"green" },
+  { label:"蓝", value:"blue" }, { label:"红", value:"red" }, { label:"紫", value:"purple" },
+];
+const swatches: Record<string, [string, string]> = {
+  yellow:["#fff0a8","#916100"], green:["#ccefd9","#215c37"], blue:["#d0e6ff","#254e91"],
+  red:["#ffd8d9","#982e36"], purple:["#e9d8ff","#663a8d"],
+};
+const colors = ref<Record<string, CellColors>>({});
+try { colors.value = JSON.parse(localStorage.getItem(colorKey) ?? "{}") ?? {}; } catch { /* defaults */ }
+const draftColors = ref<CellColors>({ background: "", foreground: "" });
+function styleKey(day: number, period: number, row?: ScheduleBlank) {
+  return row ? JSON.stringify([day, period, row.text, row.cells ? "activity" : "note"]) : keyOf(day, period);
+}
+function cellStyle(day: number, period: number, row?: ScheduleBlank) {
+  const value = isActiveCell(day, period, row) ? draftColors.value : colors.value[styleKey(day, period, row)];
+  const bg = swatches[value?.background];
+  const fg = swatches[value?.foreground];
+  return { backgroundColor: bg?.[0], color: fg?.[bg ? 1 : document.documentElement.dataset.colorMode === "dark" ? 0 : 1] ?? (bg ? "#24301f" : undefined) };
+}
+function storeColors() { localStorage.setItem(colorKey, JSON.stringify(colors.value)); }
+const rowDraft = ref<ScheduleBlank | null>(null);
+function isActiveCell(day: number, period: number, row?: ScheduleBlank) {
+  return editingCell.value && draft.value?.day_of_week === day && draft.value.period === period
+    && rowDraft.value === (row ?? null);
+}
+const editingCell = ref(false);
+const savingCell = ref(false);
+const blankAfter = ref(1);
+const showFiles = ref(false);
 const clearing = ref(false);
-const pendingCellSaves = new Set<ReturnType<typeof api.saveScheduleCell>>();
 const blanks = ref<ScheduleBlank[]>([]);
 const dragging = ref(false);
 const editing = ref(false);
@@ -63,34 +95,63 @@ async function importSaved(file: ScheduleFile) {
 
 const keyOf = (day: number, period: number) => `${day}-${period}`;
 
-function cellAt(day: number, period: number): ScheduleCellPayload {
-  const k = keyOf(day, period);
-  if (!cells.value[k]) {
-    cells.value[k] = { day_of_week: day, period, subject: "", class_name: "", location: "", note: "" };
-  }
-  return cells.value[k];
+function cellDetails(day: number, period: number, row?: ScheduleBlank) {
+  const cell = row ? row.cells?.find(item => item.day_of_week === day) : cells.value[keyOf(day, period)];
+  return [cell?.location, cell?.note].filter(Boolean).join(" · ");
 }
 
-/** 输入失焦后自动保存;科目为空则删除该格 */
-async function saveCell(day: number, period: number) {
-  if (clearing.value) return;
-  const c = cellAt(day, period);
-  const saving = api.saveScheduleCell({ ...c });
-  pendingCellSaves.add(saving);
+function openCell(day: number, period: number, row?: ScheduleBlank) {
+  if (savingCell.value || uploading.value || parsing.value || clearing.value) return;
+  rowDraft.value = row ?? null;
+  const current = row ? row.cells?.find(cell => cell.day_of_week === day) : cells.value[keyOf(day, period)];
+  draft.value = current ? { ...current } : {
+    day_of_week: day, period, subject: day === 0 ? row?.text ?? "" : "", class_name: "", location: "", note: "",
+  };
+  draftColors.value = { ...(colors.value[styleKey(day, period, row)] ?? { background: "", foreground: "" }) };
+  editingCell.value = true;
+}
+
+async function saveDraft(remove = false) {
+  const current = draft.value;
+  if (!current || savingCell.value) return;
+  const cell = { ...current, subject: remove ? "" : current.subject.trim() };
+  const previousStyleKey = styleKey(cell.day_of_week, cell.period, rowDraft.value ?? undefined);
+  savingCell.value = true;
   try {
-    await saving;
-  } catch (e) {
-    const msg = String(e);
-    if (msg.includes("__cleared")) {
-      delete cells.value[keyOf(day, period)];
+    if (rowDraft.value) {
+      const row = rowDraft.value;
+      const next = blanks.value.flatMap(item => {
+        if (item !== row) return [item];
+        if (cell.day_of_week === 0) return remove ? [] : [{ ...item, text: cell.subject }];
+        const remaining = item.cells?.filter(value => value.day_of_week !== cell.day_of_week) ?? [];
+        return [{ ...item, cells: cell.subject ? [...remaining, cell] : remaining }];
+      });
+      await api.saveScheduleBlanks(next);
+      blanks.value = next;
     } else {
-      message.error(String(e));
+      const saved = await api.saveScheduleCell(cell).catch(error => {
+        if (String(error).includes("__cleared")) return "__cleared" as const;
+        throw error;
+      });
+      const key = keyOf(cell.day_of_week, cell.period);
+      if (saved === "__cleared") delete cells.value[key];
+      else cells.value[key] = saved;
+      emit("changed", populated.value);
     }
+    delete colors.value[previousStyleKey];
+    if (!remove && (draftColors.value.background || draftColors.value.foreground)) {
+      const row = rowDraft.value;
+      const styledRow = row && cell.day_of_week === 0 ? { ...row, text: cell.subject } : row;
+      colors.value[styleKey(cell.day_of_week, cell.period, styledRow ?? undefined)] = { ...draftColors.value };
+    }
+    storeColors();
+    editingCell.value = false;
+  } catch (error) {
+    message.error(String(error));
   } finally {
-    pendingCellSaves.delete(saving);
+    savingCell.value = false;
   }
 }
-
 function confirmClear() {
   dialog.warning({
     title: "清空所有课程",
@@ -98,12 +159,14 @@ function confirmClear() {
     positiveText: "清空所有课程",
     negativeText: "取消",
     async onPositiveClick() {
-      if (uploading.value || parsing.value || savingAll.value || clearing.value || editing.value) return;
+      if (uploading.value || parsing.value || savingCell.value || clearing.value || editing.value) return;
       clearing.value = true;
       try {
-        await Promise.allSettled(pendingCellSaves);
         const count = await api.clearScheduleCells();
         cells.value = {};
+        colors.value = Object.fromEntries(Object.entries(colors.value).filter(([key]) => key.startsWith("[")));
+        storeColors();
+        emit("changed", []);
         message.success(`已清空 ${count} 节课程`);
       } catch (error) {
         message.error(String(error));
@@ -114,61 +177,14 @@ function confirmClear() {
   });
 }
 
-/** 保存全部:遍历所有非空格子批量落库 */
-async function saveAll() {
-  savingAll.value = true;
+async function insertBlank(after: number) {
   try {
-    let count = 0;
-    for (const k of Object.keys(cells.value)) {
-      const c = cells.value[k];
-      if (c.subject.trim()) {
-        await api.saveScheduleCell({ ...c });
-        count++;
-      }
-    }
-    await saveBlanks();
-    message.success(`已保存 ${count} 节课表(空格备注同步保存)`);
-  } catch (e) {
-    message.error(String(e));
-  } finally {
-    savingAll.value = false;
-  }
+    const next = [...blanks.value, { after, text: "" }];
+    await api.saveScheduleBlanks(next);
+    blanks.value = next;
+    openCell(0, after, blanks.value[blanks.value.length - 1]);
+  } catch (error) { message.error(String(error)); }
 }
-
-// ---- 空格行(两节之间插入空白行,填写其他安排) ----
-async function loadBlanks() {
-  try {
-    blanks.value = await api.getScheduleBlanks();
-  } catch {
-    blanks.value = [];
-  }
-}
-
-async function saveBlanks() {
-  try {
-    await api.saveScheduleBlanks(blanks.value.filter((b) => b.after >= 0 && b.after <= periodCount.value));
-  } catch (e) {
-    message.error(String(e));
-  }
-}
-
-function insertBlank(after: number) {
-  blanks.value.push({ after, text: "" });
-  saveBlanks();
-}
-
-function updateBlank(idx: number, text: string) {
-  blanks.value[idx].text = text;
-  saveBlanks();
-}
-
-function removeBlank(idx: number) {
-  blanks.value.splice(idx, 1);
-  saveBlanks();
-}
-
-const blanksAfter = (p: number) =>
-  blanks.value.filter((b) => b.after === p);
 
 async function load() {
   const list: ScheduleCell[] = await api.listScheduleCells();
@@ -197,7 +213,8 @@ async function load() {
       }
     }
   }
-  await loadBlanks();
+  blanks.value = await api.getScheduleBlanks();
+  emit("changed", populated.value);
 }
 
 async function openFile(f: ScheduleFile) {
@@ -283,10 +300,7 @@ function openPreview(f: ScheduleFile) {
   if (fileUrls.value[f.stored_name]) previewFile.value = f.stored_name;
 }
 
-const gridStyle = (day: number, period: number) => {
-  const s = cellAt(day, period);
-  return s.subject ? { background: "#E4F2E9" } : {};
-};
+
 
 function onDrop(ev: DropPayload) {
   if (ev.type === "enter" || ev.type === "over") {
@@ -343,21 +357,51 @@ onUnmounted(() => {
 
 <template>
   <div>
-    <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px">
-      <div>
-        <h2 style="margin: 0">我的课表</h2>
-        <p style="color: #5f6670; margin: 4px 0 0; font-size: 13px">
-          导入 Excel 或 CSV，自动按星期和节次生成周课表。
-        </p>
-      </div>
-      <n-space>
-        <n-button :loading="uploading" :disabled="parsing || clearing" @click="pickFile">导入课表</n-button>
-        <n-button :loading="parsing" :disabled="uploading || editing || clearing" @click="pickPhoto">照片识别课表</n-button>
-        <n-button v-if="!editing" type="error" secondary :loading="clearing" :disabled="!populated.length || uploading || parsing || savingAll" @click="confirmClear">一键清空课表</n-button>
-        <n-button :disabled="clearing" @click="editing = !editing">{{ editing ? "返回周课表" : "编辑课表" }}</n-button>
-        <n-button v-if="editing" type="primary" :loading="savingAll" @click="saveAll">保存全部课表</n-button>
+    <header class="schedule-header">
+      <strong>周课表</strong>
+      <n-space :size="6" justify="end" aria-label="周课表操作">
+      <n-button size="small" :loading="uploading" :disabled="parsing || clearing || editing" @click="pickFile">导入课表</n-button>
+      <n-button size="small" :loading="parsing" :disabled="uploading || editing || clearing" @click="pickPhoto">照片识别课表</n-button>
+      <n-button size="small" type="error" secondary :loading="clearing" :disabled="!populated.length || uploading || parsing || editing" @click="confirmClear">一键清空课表</n-button>
+      <n-button size="small" type="primary" :disabled="clearing || uploading || parsing" @click="editing = !editing">{{ editing ? "完成编辑" : "编辑课表" }}</n-button>
       </n-space>
-    </div>
+    </header>
+    <n-space v-if="editing" align="center" size="small" style="margin-bottom:10px">
+      <span>点击格子修改</span>
+      <n-select v-model:value="periodCount" :options="Array.from({length:12},(_,i)=>({label:(i+1)+'节',value:i+1}))" style="width:80px" />
+      <n-select v-model:value="blankAfter" :options="Array.from({length:periodCount},(_,i)=>({label:'第'+(i+1)+'节后',value:i+1}))" style="width:104px" />
+      <n-button size="small" @click="insertBlank(blankAfter)">添加空白行</n-button>
+    </n-space>
+    <WeeklySchedule :lessons="populated" :blanks="blanks" :editing="editing" :periods="periodCount" :cell-style="cellStyle" @edit="openCell"
+      v-slot:cell="{ day, period, row }">
+      <form v-if="isActiveCell(day, period, row) && draft" class="inline-cell" @submit.prevent="saveDraft()" @keydown.esc.stop="editingCell = false">
+        <input v-model="draft.subject" :aria-label="day ? '科目' : '行备注'" :placeholder="day ? '科目' : '行备注'" autofocus />
+        <template v-if="day">
+          <input v-model="draft.class_name" aria-label="班级" placeholder="班级" />
+          <input v-model="draft.location" aria-label="地点" placeholder="地点" />
+          <input v-model="draft.note" aria-label="时间或备注" placeholder="时间或备注" />
+        </template>
+        <label>背景<select v-model="draftColors.background" aria-label="背景颜色"><option v-for="option in colorOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select></label>
+        <label>文字<select v-model="draftColors.foreground" aria-label="字体颜色"><option v-for="option in colorOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select></label>
+        <div class="inline-actions">
+          <button type="submit" aria-label="保存此格" title="保存此格" :disabled="savingCell">✓</button>
+          <button type="button" aria-label="取消编辑" title="取消编辑" :disabled="savingCell" @click="editingCell = false">×</button>
+          <button type="button" aria-label="清空此格" title="清空此格" :disabled="savingCell" @click="saveDraft(true)">清</button>
+        </div>
+      </form>
+      <template v-else>
+        <button class="schedule-hit" type="button" :aria-label="day ? `${days[day - 1].label}${row?.text || '第' + period + '节'}` : `编辑第${period}节后备注`" @click="openCell(day, period, row)" />
+        <template v-if="day && (row ? row.cells?.find(cell => cell.day_of_week === day) : cells[keyOf(day, period)])?.subject">
+          <div class="inline-lesson" :class="{ colored: cellStyle(day, period, row).backgroundColor }" :style="{ color: cellStyle(day, period, row).color }">
+            <strong>{{ (row ? row.cells?.find(cell => cell.day_of_week === day) : cells[keyOf(day, period)])?.subject }}</strong>
+            <span>{{ (row ? row.cells?.find(cell => cell.day_of_week === day) : cells[keyOf(day, period)])?.class_name }}</span>
+            <span>{{ cellDetails(day, period, row) }}</span>
+          </div>
+        </template>
+        <span v-else-if="day" class="inline-empty">—</span>
+        <span v-else>{{ row?.text.trim() || "—" }}</span>
+      </template>
+    </WeeklySchedule>
 
     <n-modal v-model:show="reviewPhoto" preset="card" title="核对照片识别结果" style="width:min(1200px, 95vw)">
       <div v-if="photoDraft" class="photo-review">
@@ -389,11 +433,8 @@ onUnmounted(() => {
       </template>
     </n-modal>
 
-    <n-card v-if="!editing" size="small" title="周课表" style="margin-bottom:16px">
-      <WeeklySchedule :lessons="populated" :blanks="blanks" />
-    </n-card>
-
-    <n-card size="small" title="课表文件(附件)" style="margin-bottom: 16px">
+    <n-button text style="margin-top:10px" @click="showFiles = !showFiles">{{ showFiles ? "收起课表附件" : "课表附件" }}</n-button>
+    <n-card v-if="showFiles" size="small" title="课表文件(附件)" style="margin-bottom: 16px">
       <n-empty v-if="files.length === 0" description="还没有上传课表文件(可点击上传或直接拖入窗口)" style="padding: 16px 0" />
       <n-space :size="10">
         <div v-for="f in files" :key="f.id" style="display: flex; align-items: center; gap: 8px; border: 1px solid #eee; border-radius: 8px; padding: 8px 12px">
@@ -410,100 +451,6 @@ onUnmounted(() => {
           </n-popconfirm>
         </div>
       </n-space>
-    </n-card>
-
-    <n-card v-if="editing" size="small">
-      <template #header>
-        <div style="display: flex; align-items: center; justify-content: space-between">
-          <span>课表编排(点击格子填写科目,留空并移出即删除该格;每节后可插入空白行)</span>
-          <n-space align="center" :size="8">
-            <span style="font-size: 13px; color: #5f6670">节次:</span>
-            <n-select
-              v-model:value="periodCount"
-              :options="[4,5,6,7,8,9,10,11,12].map((n) => ({ label: n + '节', value: n }))"
-              style="width: 96px"
-            />
-          </n-space>
-        </div>
-      </template>
-
-      <div style="overflow-x: auto">
-        <table style="width: 100%; border-collapse: collapse; min-width: 760px">
-          <thead>
-            <tr>
-              <th style="width: 64px; padding: 8px; border: 1px solid #eee; background: #fafafa">节次</th>
-              <th v-for="d in days" :key="d.v" style="padding: 8px; border: 1px solid #eee; background: #fafafa">
-                {{ d.label }}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <template v-for="p in periodCount" :key="p">
-              <tr>
-                <td style="text-align: center; padding: 8px; border: 1px solid #eee; color: #5f6670; font-size: 13px">
-                  第{{ p }}节
-                </td>
-                <td v-for="d in days" :key="d.v" style="padding: 4px; border: 1px solid #eee" :style="gridStyle(d.v, p)">
-                  <n-input
-                    :value="cellAt(d.v, p).subject"
-                    size="small"
-                    placeholder="科目"
-                    @update:value="(v) => { cellAt(d.v, p).subject = v ?? '' }"
-                    @blur="saveCell(d.v, p)"
-                  />
-                  <n-input
-                    :value="cellAt(d.v, p).class_name"
-                    size="tiny"
-                    placeholder="班级(选填)"
-                    style="margin-top: 2px"
-                    @update:value="(v) => { cellAt(d.v, p).class_name = v ?? '' }"
-                    @blur="saveCell(d.v, p)"
-                  />
-                  <n-input
-                    :value="cellAt(d.v, p).location"
-                    size="tiny"
-                    placeholder="地点(选填)"
-                    style="margin-top: 2px"
-                    @update:value="(v) => { cellAt(d.v, p).location = v ?? '' }"
-                    @blur="saveCell(d.v, p)"
-                  />
-                </td>
-              </tr>
-              <!-- 空格行:第 p 节之后的空白行 -->
-              <tr v-for="(b, bi) in blanksAfter(p)" :key="'blank-' + p + '-' + bi" style="background: #fbfaf7">
-                <td style="text-align: center; padding: 4px; border: 1px solid #eee; color: #9a6a2f; font-size: 12px">
-                  空档
-                </td>
-                <td colspan="7" style="padding: 4px; border: 1px solid #eee">
-                  <n-space align="center" :size="6">
-                    <span style="font-size: 12px; color: #9a6a2f; white-space: nowrap">第{{ p }}节后</span>
-                    <n-input
-                      :value="b.text"
-                      size="small"
-                      placeholder="填写其他安排,如:课间操 / 眼保健操 / 大课间……"
-                      style="flex: 1"
-                      @update:value="(v) => updateBlank(bi, v ?? '')"
-                    />
-                    <n-button size="tiny" type="error" quaternary @click="removeBlank(bi)">删除空行</n-button>
-                  </n-space>
-                </td>
-              </tr>
-              <!-- 插入空行按钮 -->
-              <tr v-if="p < periodCount" :key="'addblank-' + p">
-                <td></td>
-                <td colspan="7" style="padding: 2px; border: 1px solid #eee">
-                  <n-button size="tiny" text type="info" @click="insertBlank(p)" style="padding-left: 8px">
-                    + 在第{{ p }}节后插入空行
-                  </n-button>
-                </td>
-              </tr>
-            </template>
-          </tbody>
-        </table>
-      </div>
-      <div style="color: #a0a4a0; font-size: 12px; margin-top: 10px">
-        提示:输入内容后点其它格子或点「保存全部课表」都会落库;空格行文字自动保存。修改节次数量只会增减显示的行,已保存课程不受影响。
-      </div>
     </n-card>
 
     <n-modal v-model:show="previewVisible" preset="card" title="课表预览" style="width: 720px">
@@ -531,6 +478,21 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+.schedule-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:12px; }
+.schedule-header > .n-space { margin-left:auto; }
+.schedule-hit { position:absolute; inset:0; width:100%; border:0; background:transparent; cursor:pointer; }
+.schedule-hit:hover,.schedule-hit:focus-visible { outline:2px solid var(--ty-accent); outline-offset:-2px; }
+.inline-lesson { background:var(--ty-tint); color:var(--ty-text); min-height:clamp(42px,11cqi,110px); border-radius:6px; padding:clamp(2px,1cqi,12px); display:grid; grid-template-rows:minmax(1em,auto) minmax(1em,auto) minmax(1em,auto); align-content:space-between; gap:2px; overflow-wrap:anywhere; }
+.inline-lesson.colored { background:transparent; }
+.inline-cell label { display:flex; align-items:center; justify-content:space-between; gap:2px; }
+.inline-cell select { max-width:100%; font:inherit; color:var(--ty-text); }
+.inline-lesson span { font-size:.84em; }
+.inline-empty { display:block; text-align:center; padding:8px 0; opacity:.7; }
+.inline-cell { display:grid; gap:3px; }
+.inline-cell input { box-sizing:border-box; min-width:0; width:100%; font:inherit; color:var(--ty-text); background:var(--ty-surface); border:1px solid var(--ty-border); border-radius:3px; padding:2px 3px; }
+.inline-actions { display:flex; flex-wrap:wrap; gap:2px; }
+.inline-actions button { font:inherit; color:var(--ty-text); background:var(--ty-tint); border:1px solid var(--ty-border); cursor:pointer; padding:1px 4px; }
+
 .photo-review { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.25fr); gap:12px; }
 .photo-review figure, .photo-rows { margin:0; max-height:60vh; overflow:auto; }
 .photo-review img { display:block; width:100%; min-width:300px; }

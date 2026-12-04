@@ -4,6 +4,7 @@ import vue from "@vitejs/plugin-vue";
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [vue()],
+  resolve: { alias: { events: "events/" } },
 
   // Tauri 期望固定端口,不要修改
   clearScreen: false,

@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
-import { NButton, NCard, NCheckbox, NInput, useMessage } from "naive-ui";
+import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
+import { NButton, NCard, NCheckbox, NInput, NModal, NSelect, useMessage } from "naive-ui";
 import { useRouter } from "vue-router";
 import { api } from "../api";
 import { beijingDate, todos } from "../stores/workbench";
 import WorkbenchCalendar from "../components/WorkbenchCalendar.vue";
-import WeeklySchedule from "../components/WeeklySchedule.vue";
-import type { ScheduleBlank, ScheduleCell } from "../types";
+import ScheduleView from "./ScheduleView.vue";
+import type { ScheduleCellPayload } from "../types";
 
 const message = useMessage();
 const router = useRouter();
@@ -54,7 +54,7 @@ const searchHits = computed(() => {
   if (!query) return [];
   const hits: SearchHit[] = [
     ...todos.value.map(todo => ({ label: todo.title, detail: `待办 · ${todo.date} ${todo.time}`, date: todo.date })),
-    ...schedule.value.map(lesson => ({ label: lesson.subject, detail: `${weekdays[lesson.day_of_week - 1]}第 ${lesson.period} 节 · ${lesson.class_name || ""} ${lesson.location || ""}`, path: "/schedule" })),
+    ...schedule.value.map(lesson => ({ label: lesson.subject, detail: `${weekdays[lesson.day_of_week - 1]}第 ${lesson.period} 节 · ${lesson.class_name || ""} ${lesson.location || ""}`, path: "/" })),
     ...directory.value,
   ];
   const normalize = (text: string) => text.normalize("NFKC").toLowerCase().replace(/\s+/g, "");
@@ -88,8 +88,7 @@ const clockText = computed(() => clock.value.toLocaleTimeString("zh-CN", {
 }));
 const title = ref("");
 const time = ref("08:00");
-const schedule = ref<ScheduleCell[]>([]);
-const blanks = ref<ScheduleBlank[]>([]);
+const schedule = ref<ScheduleCellPayload[]>([]);
 const currentTodos = computed(() => todos.value.filter(todo => todo.date === selectedDate.value)
   .sort((a, b) => a.time.localeCompare(b.time)));
 const todosByDate = computed(() => {
@@ -113,16 +112,54 @@ function addTodo() {
   if (!content || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time.value)) return;
   todos.value.push({
     id: crypto.randomUUID(), title: content, date: selectedDate.value, time: time.value,
-    done: false, reminded: false,
+    done: false, reminded: false, remindBefore: 0,
   });
   title.value = "";
+}
+
+// ---- 新增待办弹窗 ----
+const showAdd = ref(false);
+const addForm = reactive({
+  title: "",
+  date: "",
+  time: "08:00",
+  remindBefore: 0,
+});
+const remindOptions = [
+  { label: "准时提醒", value: 0 },
+  { label: "提前 5 分钟", value: 5 },
+  { label: "提前 15 分钟", value: 15 },
+  { label: "提前 30 分钟", value: 30 },
+  { label: "提前 1 小时", value: 60 },
+  { label: "提前 1 天", value: 1440 },
+  { label: "不提醒", value: -1 },
+];
+
+function openAdd() {
+  addForm.title = "";
+  addForm.date = selectedDate.value;
+  addForm.time = "08:00";
+  addForm.remindBefore = 0;
+  showAdd.value = true;
+}
+
+function saveAdd() {
+  const content = addForm.title.trim();
+  if (!content || !/^\d{4}-\d{2}-\d{2}$/.test(addForm.date) ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(addForm.time)) return;
+  todos.value.push({
+    id: crypto.randomUUID(), title: content, date: addForm.date, time: addForm.time,
+    done: false, reminded: false, remindBefore: addForm.remindBefore,
+  });
+  selected.value = new Date(addForm.date + "T12:00:00").getTime();
+  showAdd.value = false;
+  message.success("已添加待办");
 }
 
 let timer: ReturnType<typeof setInterval>;
 onMounted(async () => {
   timer = setInterval(() => { clock.value = new Date(); }, 1000);
-  try { [schedule.value, blanks.value] = await Promise.all([api.listScheduleCells(), api.getScheduleBlanks()]); }
-  catch (error) { message.error("读取课表失败：" + String(error)); }
+
 });
 onUnmounted(() => clearInterval(timer));
 </script>
@@ -150,9 +187,8 @@ onUnmounted(() => clearInterval(timer));
       </div>
     </header>
     <div class="workbench-grid">
-      <n-card title="周课表" size="small" class="week-card">
-        <template #header-extra><router-link to="/schedule">编辑课表</router-link></template>
-        <WeeklySchedule :lessons="schedule" :blanks="blanks" />
+      <n-card size="small" class="week-card">
+        <ScheduleView @changed="schedule = $event" />
       </n-card>
       <aside class="workbench-side">
       <n-card title="日历" size="small" class="calendar">
@@ -160,6 +196,9 @@ onUnmounted(() => clearInterval(timer));
       </n-card>
       <div class="daily">
         <n-card :title="selectedDate + ' 待办清单'" size="small">
+          <template #header-extra>
+            <n-button size="small" secondary type="primary" @click="openAdd">＋ 新增</n-button>
+          </template>
           <form class="todo-form" @submit.prevent="addTodo">
             <n-input v-model:value="title" placeholder="待办事项" aria-label="待办事项" :maxlength="120" />
             <input v-model="time" type="time" aria-label="提醒时间（北京时间）" required />
@@ -169,7 +208,8 @@ onUnmounted(() => clearInterval(timer));
           <ul v-else class="entries">
             <li v-for="todo in currentTodos" :key="todo.id">
               <n-checkbox v-model:checked="todo.done">
-                <span :class="{ done: todo.done }">{{ todo.time }} · {{ todo.title }}</span>
+                <span class="todo-text" :class="{ done: todo.done }">{{ todo.time }} · {{ todo.title }}</span>
+                <small class="todo-reminder">{{ remindOptions.find(option => option.value === todo.remindBefore)?.label }}</small>
               </n-checkbox>
               <n-button size="tiny" quaternary @click="todos = todos.filter(item => item.id !== todo.id)">删除</n-button>
             </li>
@@ -178,6 +218,36 @@ onUnmounted(() => clearInterval(timer));
       </div>
       </aside>
     </div>
+
+    <n-modal v-model:show="showAdd" preset="card" title="新增待办" class="add-modal" :mask-closable="false">
+      <form id="new-todo-form" class="add-form" @submit.prevent="saveAdd">
+        <label class="add-field">
+          <span class="add-label">待办事项</span>
+          <n-input v-model:value="addForm.title" type="textarea" placeholder="请输入待办事项内容"
+            :input-props="{ 'aria-label': '待办事项内容' }" :maxlength="500" :autosize="{ minRows: 4, maxRows: 10 }" class="add-title-input" />
+        </label>
+        <div class="add-row">
+          <label class="add-field">
+            <span class="add-label">事项日期</span>
+            <input v-model="addForm.date" type="date" aria-label="待办日期" required />
+          </label>
+          <label class="add-field">
+            <span class="add-label">事项时间（北京时间）</span>
+            <input v-model="addForm.time" type="time" aria-label="事项时间（北京时间）" required />
+          </label>
+        </div>
+        <label class="add-field">
+          <span class="add-label">提醒</span>
+          <n-select v-model:value="addForm.remindBefore" :options="remindOptions" aria-label="提醒方式" />
+        </label>
+      </form>
+      <template #footer>
+        <div class="add-footer">
+          <n-button @click="showAdd = false">取消</n-button>
+          <n-button type="primary" attr-type="submit" form="new-todo-form" :disabled="!addForm.title.trim()">保存</n-button>
+        </div>
+      </template>
+    </n-modal>
   </main>
 </template>
 
@@ -206,6 +276,19 @@ onUnmounted(() => clearInterval(timer));
 .search-results p { margin: 10px 12px; }
 .daily :deep(.n-card) { min-height: 310px; }
 .search-results .ai-search { background: var(--ty-tint); }
+.add-modal { width: min(600px, 92vw); }
+.todo-text { white-space: pre-wrap; }
+.todo-reminder { display: block; color: var(--ty-text); opacity: .72; }
+.add-form { display: grid; gap: 16px; }
+.add-field { display: grid; gap: 6px; }
+.add-label { font-size: 13px; color: #626e68; }
+.add-field input[type="date"], .add-field input[type="time"] {
+  width: 100%; box-sizing: border-box; border: 1px solid #dcdedc;
+  border-radius: 4px; padding: 8px 10px; font-size: 14px; background: var(--ty-surface); color: var(--ty-text);
+}
+.add-title-input :deep(textarea) { text-align: center; font-size: 16px; line-height: 1.7; }
+.add-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.add-footer { display: flex; justify-content: flex-end; gap: 10px; }
 @container (max-width: 680px) {
   .workbench-grid { grid-template-columns: minmax(0, 1fr); }
   .week-card { grid-row: auto; }

@@ -2,8 +2,8 @@ import { ref } from "vue";
 
 export const navigation = [
   { key: "teaching", label: "教学工作", entries: [
-    { key: "/schedule", label: "我的课表" },
     { key: "/materials", label: "备课资料" },
+    { key: "/large-unit", label: "体育大单元教学设计" },
     { key: "/teaching-plans", label: "教学计划" },
     { key: "/teaching-summaries", label: "教学总结" },
     { key: "/electives", label: "扬长课" },
@@ -16,7 +16,8 @@ export const navigation = [
     { key: "/analytics", label: "数据中心" },
   ] },
   { key: "tools", label: "教师工具", entries: [
-    { key: "/ai-assistant", label: "AI 助手" },
+    { key: "/sports-drawing", label: "体育绘图" },
+    { key: "/tournament", label: "赛事编排" },
     { key: "/convert", label: "文档转换" },
     { key: "/cloud-sync", label: "联网同步" },
   ] },
