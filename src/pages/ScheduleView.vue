@@ -433,7 +433,7 @@ onUnmounted(() => {
       </template>
     </n-modal>
 
-    <n-button text style="margin-top:10px" @click="showFiles = !showFiles">{{ showFiles ? "收起课表附件" : "课表附件" }}</n-button>
+    <n-button v-if="files.length" text style="margin-top:8px" @click="showFiles = !showFiles">{{ showFiles ? "收起课表附件" : `课表附件（${files.length}）` }}</n-button>
     <n-card v-if="showFiles" size="small" title="课表文件(附件)" style="margin-bottom: 16px">
       <n-empty v-if="files.length === 0" description="还没有上传课表文件(可点击上传或直接拖入窗口)" style="padding: 16px 0" />
       <n-space :size="10">
@@ -482,13 +482,14 @@ onUnmounted(() => {
 .schedule-header > .n-space { margin-left:auto; }
 .schedule-hit { position:absolute; inset:0; width:100%; border:0; background:transparent; cursor:pointer; }
 .schedule-hit:hover,.schedule-hit:focus-visible { outline:2px solid var(--ty-accent); outline-offset:-2px; }
-.inline-lesson { background:var(--ty-tint); color:var(--ty-text); min-height:clamp(42px,11cqi,110px); border-radius:6px; padding:clamp(2px,1cqi,12px); display:grid; grid-template-rows:minmax(1em,auto) minmax(1em,auto) minmax(1em,auto); align-content:space-between; gap:2px; overflow-wrap:anywhere; }
+.inline-lesson { background:var(--ty-tint); color:var(--ty-text); border-radius:6px; padding:clamp(2px,.3vh,4px) 6px; display:grid; gap:0; line-height:1.1; overflow-wrap:anywhere; }
+.inline-lesson > span { min-height:1em; }
 .inline-lesson.colored { background:transparent; }
 .inline-cell label { display:flex; align-items:center; justify-content:space-between; gap:2px; }
-.inline-cell select { max-width:100%; font:inherit; color:var(--ty-text); }
+.inline-cell select { min-width:0; max-width:100%; font:inherit; color:var(--ty-text); }
 .inline-lesson span { font-size:.84em; }
-.inline-empty { display:block; text-align:center; padding:8px 0; opacity:.7; }
-.inline-cell { display:grid; gap:3px; }
+.inline-empty { display:block; text-align:center; padding:4px 0; opacity:.7; }
+.inline-cell { display:grid; grid-template-columns:minmax(0,1fr); gap:3px; }
 .inline-cell input { box-sizing:border-box; min-width:0; width:100%; font:inherit; color:var(--ty-text); background:var(--ty-surface); border:1px solid var(--ty-border); border-radius:3px; padding:2px 3px; }
 .inline-actions { display:flex; flex-wrap:wrap; gap:2px; }
 .inline-actions button { font:inherit; color:var(--ty-text); background:var(--ty-tint); border:1px solid var(--ty-border); cursor:pointer; padding:1px 4px; }

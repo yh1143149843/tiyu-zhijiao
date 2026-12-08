@@ -258,8 +258,15 @@ onUnmounted(() => clearInterval(timer));
 .workbench-side { display: grid; min-width: 0; gap: 10px; }
 .clock { display: grid; text-align: right; color: var(--ty-accent); }
 .clock strong { font-size: 26px; font-variant-numeric: tabular-nums; }
-.workbench-grid { display: grid; grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr); gap: clamp(8px, 1.6cqi, 24px); align-items: start; }
+.workbench-grid { display: grid; grid-template-columns: minmax(0, 1fr) clamp(174px, 29cqi, 390px); gap: clamp(8px, 1.6cqi, 24px); align-items: start; }
 .week-card { min-width: 0; }
+.week-card :deep(.n-card__content) { min-width: 0; overflow-wrap:anywhere; }
+@media (min-width: 1440px) and (min-height: 900px) {
+  .week-card :deep(.week) { height: calc(100dvh - 214px); }
+  .week-card :deep(.week-break:not(:has(.inline-lesson))), .week-card :deep(.time-block) { height: 2.15em; }
+  .week-card :deep(.week thead) { height: 2.15em; }
+  .week-card :deep(.week td) { vertical-align: middle; }
+}
 .daily { display: grid; gap: 16px; min-width: 0; }
 .todo-form { display: flex; gap: 6px; flex-wrap: wrap; }
 .todo-form .n-input { flex: 1 1 105px; }
@@ -289,8 +296,8 @@ onUnmounted(() => clearInterval(timer));
 .add-title-input :deep(textarea) { text-align: center; font-size: 16px; line-height: 1.7; }
 .add-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .add-footer { display: flex; justify-content: flex-end; gap: 10px; }
-@container (max-width: 680px) {
-  .workbench-grid { grid-template-columns: minmax(0, 1fr); }
-  .week-card { grid-row: auto; }
+@container (max-width: 470px) {
+  .workbench-grid { grid-template-columns: minmax(0, 1fr) minmax(125px, 34%); gap:5px; }
+  .workbench-side :deep(.n-card__content) { padding:5px; }
 }
 </style>

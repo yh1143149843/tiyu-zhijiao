@@ -42,10 +42,10 @@ const themeOverrides = computed<GlobalThemeOverrides>(() => ({
 const expandedGroups = ref(navigation.map(group => group.key));
 const menuOptions = computed<MenuOption[]>(() => [
   { label: () => h("span", { class: "sidebar-home" }, "工作台"), key: "/" },
-  { label: "AI 助手", key: "/ai-assistant" },
   ...orderedNavigation(savedNavigationOrder.value).map(group => ({
     label: () => h("span", { class: "sidebar-category" }, group.label), key: group.key, children: group.entries,
   })),
+  { label: () => h("span", { class: "sidebar-category" }, "AI 助手"), key: "/ai-assistant" },
 ]);
 
 onMounted(async () => {
@@ -66,6 +66,8 @@ const activeKey = computed(() => {
   if (p.startsWith("/ai-assistant")) return "/ai-assistant";
   if (p === "/national-standards" || p === "/materials" || p === "/cloud-sync") return p;
   if (p.startsWith("/tournament")) return "/tournament";
+  if (p.startsWith("/ppt-master")) return "/ppt-master";
+  if (p.startsWith("/image-gen")) return "/image-gen";
   if (p.startsWith("/sports-drawing")) return "/sports-drawing";
   if (p.startsWith("/convert")) return "/convert";
   if (p.startsWith("/settings")) return "/settings";

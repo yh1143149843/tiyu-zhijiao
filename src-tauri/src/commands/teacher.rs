@@ -308,7 +308,7 @@ pub fn parse_text_file(source_path: String) -> Result<String, String> {
         .map(|e| e.to_string_lossy().to_lowercase())
         .unwrap_or_default();
     match ext.as_str() {
-        "txt" => read_txt(&src),
+        "txt" | "md" => read_txt(&src),
         "docx" => read_docx(&src),
         _ => Err(format!(
             "暂不支持自动读取 .{ext} 的文字(图片/PDF 请打开原文件查看,并把要点粘贴到描述框)"

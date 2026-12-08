@@ -36,6 +36,8 @@ const router = createRouter({
     { path: "/login", redirect: "/cloud-sync" },
     { path: "/materials", component: MaterialsView },
     { path: "/tournament", component: TournamentView },
+    { path: "/ppt-master", component: () => import("../pages/PptMasterView.vue") },
+    { path: "/image-gen", component: () => import("../pages/ImageGenView.vue") },
     { path: "/sports-drawing", component: SportsDrawingView },
     { path: "/convert", component: ConvertView },
     {

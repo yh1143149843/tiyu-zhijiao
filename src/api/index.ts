@@ -206,6 +206,8 @@ export const api = {
   /** 读取文件转 Base64(图片/PDF 在前端处理) */
   readFileBase64: (sourcePath: string) => invoke<string>("read_file_base64", { sourcePath }),
   /** 保存任意二进制文件(图片/PDF 等),弹出保存对话框 */
+  renderUnitPptMaster: (slides: string[], animated: boolean) =>
+    invoke<number[]>("render_unit_ppt_master", { slides, animated }),
   saveBinaryFile: (bytes: number[], defaultName: string) =>
     invoke<string>("save_binary_file", { bytes, defaultName }),
   /** Excel → CSV(弹出保存) */

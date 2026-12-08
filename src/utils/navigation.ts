@@ -16,6 +16,8 @@ export const navigation = [
     { key: "/analytics", label: "数据中心" },
   ] },
   { key: "tools", label: "教师工具", entries: [
+    { key: "/ppt-master", label: "PPT Master" },
+    { key: "/image-gen", label: "AI 生图" },
     { key: "/sports-drawing", label: "体育绘图" },
     { key: "/tournament", label: "赛事编排" },
     { key: "/convert", label: "文档转换" },

@@ -16,10 +16,10 @@ const rope: Lesson[] = [
   ["计时挑战与回顾","能完成适合自己的计时挑战并自评","组织分组计数，先短时练习再按学生能力选用时长。","记录个人表现和一项改进计划"],
 ];
 
-export function offlineDesign(input: string) {
-  const theme = /50\s*(?:米|m)|快速跑|短跑/i.test(input)
+export function offlineDesign(input: string, template?: "sprint" | "rope") {
+  const theme = (template === "sprint" || (!template && /50\s*(?:米|m)|快速跑|短跑/i.test(input)))
     ? { title:"50 米快速跑", lessons:sprint, equipment:"直道、起终点线、标志桶、计时器、记录表", project:"完成一次安全合规的 50 米挑战，用观察记录说明自己的动作改进。" }
-    : /跳绳/.test(input)
+    : (template === "rope" || (!template && /跳绳/.test(input)))
       ? { title:"跳绳", lessons:rope, equipment:"跳绳、标志桶、计时器、记录表", project:"在合适的节奏下完成一次计时跳绳，并说明如何改善动作。" }
       : null;
   if (!theme) return null;
@@ -34,7 +34,13 @@ export function offlineDesign(input: string) {
     `课时：${theme.lessons.length} 课时，每课时 ${total} 分钟。按实际年级、班额及场地条件调整。`,
     "场地与器材：" + theme.equipment + "。",
     "单元任务：" + theme.project,
-    "学习目标：掌握项目关键动作；能按口令安全组织练习；能合作观察并评价自己的表现。",
+    "学情与起点：首课以短距离或短时任务观察基础。按动作稳定性分组，可在单元中调整。",
+    "设计参考：《义务教育体育与健康课程标准（2022年版）》与《〈体育与健康〉教学改革指导纲要（试行）》。",
+    "运动能力：通过分解练习掌握关键动作，在完整任务中运用。证据：动作观察表和末课展示。",
+    "健康行为：主动热身、保持练习间距，能根据疲劳调整练习。证据：安全与自我调节记录。",
+    "体育品德：遵守口令与规则，轮流承担练习者和观察员，尊重同伴。证据：同伴合作记录。",
+    "学练赛：先示范与体验，再按进阶任务练习，最后组织规则简明的展示或挑战。",
+    "评价记录：姓名｜基线表现｜过程证据｜末课表现｜下一步目标。",
     "评价方式：首课记录基线，过程观察动作与规则，末课综合比较个人进步。可按「达到／接近／需支持」记录。",
     "安全与调整：课前检查地面、鞋带和器材，划定等待区和练习区。身体不适时停止练习并告知教师。",
     "", "## 课时安排", ...theme.lessons.map(([topic], index) => `${index + 1}. ${topic}`),
@@ -42,10 +48,13 @@ export function offlineDesign(input: string) {
   const plans = theme.lessons.flatMap(([topic, objective, practice, check], index) => [
     "", `## 第 ${index + 1} 课时 · ${topic}`,
     "本课目标：" + objective + "。",
+    "组织方式：教师示范和口令组织，学生分组轮换，观察员站在练习区外。",
     `准备 ${intro} 分钟：检查场地与间距，慢跑或行进间热身，做本课所需的动态活动。`,
     `基本 ${total-intro-finish} 分钟：${practice}`,
     `结束 ${finish} 分钟：走动、放松，回看表现，记录一次自评。`,
     "观察评价：" + check + "。",
+    "纠错安排：先观察并指出一处可改进动作，再降低速度或缩短练习距离复练。",
+    "课外衔接：记录一项动作改进，选择家庭或学校允许的安全场地进行低强度复习。",
     "分层安排：根据动作完成度调整距离、次数与休息时间。体能较弱或暂不适宜高强度练习的学生使用低强度任务。",
   ]);
   return { title, content: [...overview, ...plans].join("\n") };
