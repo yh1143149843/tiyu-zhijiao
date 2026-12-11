@@ -1,0 +1,54 @@
+name: Publish verified Windows 0.6.1
+on:
+  push:
+    branches: ['release-publish/v0.6.1']
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  publish:
+    if: github.repository == 'yh1143149843/tiyu-zhijiao' && github.ref == 'refs/heads/release-publish/v0.6.1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Verify tested commit and publish its installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag='v0.6.1'
+          run_id='48699090759'
+          tested='2458dac5fee562bca8b2590a424c50d62c716a28'
+          baseline='4666daab8a416e84913b9b7c34b5e53af52467be'
+          repo='yh1143149843/tiyu-zhijiao'
+          run_info="$(gh api "repos/$repo/actions/runs/$run_id")"
+          jq -e --arg tested "$tested" '.head_sha == $tested and .status == "completed" and .conclusion == "success" and .path == ".github/workflows/windows-package.yml"' <<< "$run_info"
+          git fetch origin main release-qa/v0.6.1
+          test "$(git rev-parse origin/main)" = "$baseline"
+          test "$(git rev-parse "$tested^")" = "$baseline"
+          test "$(git ls-remote --tags origin "refs/tags/$tag")" = ''
+          out="$(mktemp -d)"
+          gh run download "$run_id" --repo "$repo" --name windows-x64-installer --dir "$out"
+          exe='TiyuZhijiao-0.6.1-windows-x64-setup.exe'
+          test -s "$out/$exe"
+          (cd "$out"; test "$(wc -l < SHA256SUMS.txt)" = '1'; tr -d '\r' < SHA256SUMS.txt | grep -E "^([a-f0-9]{64})  TiyuZhijiao-0\.6\.1-windows-x64-setup\.exe$" | sha256sum -c)
+          git config user.name "TiyuZhijiao Project"
+          git config user.email "tiyu-zhijiao@users.noreply.github.com"
+          clean_commit="$(printf '%s\n' 'Release Windows teaching tools 0.6.1' | git commit-tree "$(git rev-parse "$tested^{tree}")" -p "$baseline")"
+          git push --atomic origin "$clean_commit:refs/heads/main" "$clean_commit:refs/tags/$tag"
+          cat > "$out/release-notes.md" <<'CN'
+          ## 体育智教 v0.6.1 · Windows 教学工具更新
+
+          - **AI 生图**：改进本机 ComfyUI 的连接和模型提示，生成失败时显示更具体的原因。需要自行安装 ComfyUI 和 SD 1.5／SDXL 静态生图模型；MiniMax-H3 视频模型不可用于此入口。
+          - **PPT Master**：可离线导出可编辑的 PPTX；启用页面淡入也无需额外安装 Python。
+          - **图书查询**：「AI 助手 → 图书查询」支持书名、作者和 ISBN。联网查询公开书目，不需要 AI 密钥。不提供全文；中文书名没命中时可查 ISBN。
+
+          本次提供 Windows x64 轻量安装包，未签名。旧版请关闭程序并备份本机数据，再装到原位置。Android 和网页端不在本次更新范围内。请使用 SHA256SUMS.txt 核对下载文件。
+          CN
+          gh release create "$tag" --repo "$repo" --verify-tag --title "体育智教 v0.6.1 · Windows 教学工具更新" --notes-file "$out/release-notes.md" "$out/$exe" "$out/SHA256SUMS.txt"
