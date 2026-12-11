@@ -67,9 +67,7 @@ async function importText() {
 async function exportPpt() {
   busy.value = true;
   try {
-    const bytes = animated.value
-      ? await api.renderUnitPptMaster(slides.value, true)
-      : await (await import("../utils/exportPptx")).exportPptx(slides.value);
+    const bytes = await (await import("../utils/exportPptx")).exportPptx(slides.value, { fade: animated.value });
     const filename = title.value.trim().replace(/[<>:"/\\|?*]/g, "-").slice(0, 80) + ".pptx";
     await api.saveBinaryFile(bytes, filename);
     message.success("已保存可编辑的 PPTX");
@@ -121,7 +119,7 @@ async function exportMarkdown() {
           </n-space>
           <n-space align="center">
             <label>场地图 <n-switch v-model:value="diagram" aria-label="场地图" /></label>
-            <label>淡入动画 <n-switch v-model:value="animated" aria-label="淡入动画" /></label>
+            <label>页面淡入 <n-switch v-model:value="animated" aria-label="页面淡入" /></label>
           </n-space>
           <n-space>
             <n-button type="primary" :disabled="!slides.length || slides.length > 160" :loading="busy" @click="exportPpt">保存 PPTX</n-button>

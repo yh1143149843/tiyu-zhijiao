@@ -5,6 +5,7 @@ use std::{path::Path, process::{Child, Command, Stdio}, sync::Mutex, time::Durat
 use tauri_plugin_dialog::DialogExt;
 
 const SERVER: &str = "http://127.0.0.1:8188";
+const MODEL_HINT: &str = "请选择 SD 1.5 或 SDXL 的完整单文件检查点，不要选 MiniMax H3 等视频模型，或单独的 UNet、CLIP、VAE、LoRA 文件。";
 static PORTABLE: Mutex<Option<Child>> = Mutex::new(None);
 
 fn client() -> Result<reqwest::Client, String> {
@@ -17,15 +18,49 @@ fn client() -> Result<reqwest::Client, String> {
 }
 
 async fn request_json(request: reqwest::RequestBuilder) -> Result<Value, String> {
-    let response = request.send().await
-        .map_err(|_| "没有连接到本机 ComfyUI。请先启动 ComfyUI（端口 8188）。".to_string())?;
+    let response = request.send().await.map_err(|error| {
+        if error.is_timeout() {
+            "本机 ComfyUI 响应超时，请检查它是否仍在启动或处理任务。".to_string()
+        } else {
+            format!("没有连接到本机 ComfyUI（{SERVER}）。请先启动已有的 ComfyUI，再刷新连接。")
+        }
+    })?;
     let status = response.status();
-    let body: Value = response.json().await.map_err(|_| "本机服务返回了无效响应。".to_string())?;
+    let body: Result<Value, _> = response.json().await;
     if !status.is_success() {
-        let detail = body.pointer("/error/message").and_then(Value::as_str).unwrap_or("请检查 ComfyUI 中的模型和任务设置。");
-        return Err(format!("ComfyUI 请求失败（{status}）：{detail}"));
+        let detail = body.as_ref().ok().map(validation_detail).unwrap_or_default();
+        return Err(if detail.is_empty() {
+            format!("ComfyUI 请求失败（{status}）。请检查端口 8188 上运行的是否是 ComfyUI。")
+        } else {
+            format!("ComfyUI 请求失败（{status}）：{detail}")
+        });
     }
-    Ok(body)
+    body.map_err(|_| "端口 8188 没有返回有效的 ComfyUI 数据。请检查本机服务。".to_string())
+}
+
+fn validation_detail(body: &Value) -> String {
+    let summary = body.pointer("/error/message").and_then(Value::as_str);
+    let node_error = body.get("node_errors").and_then(Value::as_object)
+        .and_then(|nodes| nodes.values().find_map(|node| {
+            let error = node.pointer("/errors/0")?;
+            error.get("details").and_then(Value::as_str).filter(|value| !value.is_empty())
+                .or_else(|| error.get("message").and_then(Value::as_str))
+        }));
+    [summary, node_error].into_iter().flatten().collect::<Vec<_>>().join("；")
+        .chars().take(480).collect()
+}
+
+fn execution_detail(detail: &str) -> String {
+    let signal = detail.to_ascii_lowercase();
+    let hint = if signal.contains("out of memory") || signal.contains("allocation on device") {
+        "显存不足。先关闭占用显存的程序，或改用 SD 1.5 完整模型与 512 × 512 尺寸。"
+    } else if signal.contains("clip") || signal.contains("checkpoint") || signal.contains("model type") || signal.contains("vae") {
+        MODEL_HINT
+    } else {
+        "可在 ComfyUI 查看失败任务及运行日志。"
+    };
+    let detail: String = detail.chars().take(480).collect();
+    format!("生图失败：{detail}。{hint}")
 }
 
 #[tauri::command]
@@ -72,9 +107,12 @@ pub async fn comfy_start(folder: String) -> Result<(), String> {
 pub async fn comfy_models() -> Result<Vec<String>, String> {
     let body = request_json(client()?.get(format!("{SERVER}/models/checkpoints"))).await?;
     let models = body.as_array().ok_or("ComfyUI 返回了无效的模型清单。")?;
-    Ok(models.iter().filter_map(Value::as_str)
+    let mut usable: Vec<String> = models.iter().filter_map(Value::as_str)
         .filter(|name| name.to_ascii_lowercase().ends_with(".safetensors"))
-        .map(str::to_owned).collect())
+        .map(str::to_owned).collect();
+    usable.sort_unstable();
+    usable.dedup();
+    Ok(usable)
 }
 
 #[derive(Deserialize)]
@@ -95,7 +133,7 @@ pub async fn comfy_submit(input: ImageRequest) -> Result<String, String> {
         return Err("请填写图像描述并选择支持的画面尺寸。".into());
     }
     if !comfy_models().await?.contains(&input.model) {
-        return Err("请选择本机已有的 SafeTensors 模型。".into());
+        return Err(format!("此检查点不在 ComfyUI 的模型清单中，请刷新。{MODEL_HINT}"));
     }
     let graph = json!({
         "1":{"class_type":"CheckpointLoaderSimple","inputs":{"ckpt_name":input.model}},
@@ -123,8 +161,8 @@ pub async fn comfy_image(job: String) -> Result<Option<String>, String> {
     if record.pointer("/status/status_str").and_then(Value::as_str) == Some("error") {
         let detail = record.pointer("/status/messages").and_then(Value::as_array)
             .and_then(|messages| messages.iter().find_map(|item| item.pointer("/1/exception_message").and_then(Value::as_str)))
-            .unwrap_or("请检查模型类型和显存，或查看 ComfyUI 的运行日志。");
-        return Err(format!("生图失败：{detail}"));
+            .unwrap_or("ComfyUI 未提供详细错误");
+        return Err(execution_detail(detail));
     }
     let Some(image) = record.pointer("/outputs/7/images/0") else {
         return Err("ComfyUI 没有返回图像。".into());
@@ -145,4 +183,29 @@ pub async fn comfy_image(job: String) -> Result<Option<String>, String> {
         return Err("ComfyUI 返回的图像不是有效的 PNG。".into());
     }
     Ok(Some(STANDARD.encode(data)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn includes_node_validation_details_without_repeating_the_whole_payload() {
+        let body = json!({
+            "error": {"message": "Prompt outputs failed validation"},
+            "node_errors": {"1": {"errors": [{"message": "Value not in list",
+                "details": "ckpt_name: missing.safetensors"}]}}
+        });
+        let message = validation_detail(&body);
+        assert!(message.contains("Prompt outputs failed validation"));
+        assert!(message.contains("ckpt_name: missing.safetensors"));
+        assert_eq!(validation_detail(&json!({})), "");
+    }
+
+    #[test]
+    fn distinguishes_vram_errors_from_incompatible_models() {
+        assert!(execution_detail("CUDA out of memory").contains("512 × 512"));
+        assert!(execution_detail("ERROR: clip input is invalid").contains("MiniMax H3"));
+        assert!(execution_detail(&"字".repeat(600)).chars().count() < 560);
+    }
 }

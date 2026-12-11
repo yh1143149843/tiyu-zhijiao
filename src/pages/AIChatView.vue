@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { NAlert, NButton, NForm, NFormItem, NInput, NSelect, NSpace } from "naive-ui";
 import { useRoute } from "vue-router";
 import { api } from "../api";
+import BookCatalogue from "../components/BookCatalogue.vue";
 import type { AiConfig, AiMessage, AiMode, AiWebSource } from "../types";
 
 const modes: { value: AiMode; label: string; example: string; hint: string }[] = [
@@ -21,6 +22,7 @@ type Turn = AiMessage & { sources?: AiWebSource[]; records?: string | null; chec
 const config = ref<AiConfig>({ provider: "deepseek", base_url: "", model: "", api_key: "" });
 const engine = ref(localStorage.getItem("tiyu.ai.engine") === "cloud" ? "cloud" : "local");
 const route = useRoute();
+const bookMode = ref(route.query.mode === "books");
 const mode = ref<AiMode>(route.query.mode === "data" ? "data" : "chat");
 const current = computed(() => modes.find(item => item.value === mode.value)!);
 const local = computed(() => mode.value === "data" || engine.value === "local");
@@ -156,11 +158,11 @@ onMounted(async () => {
 <template>
   <main class="assistant">
     <header>
-      <div><h1>AI 助手</h1><span class="sub">{{ local ? "本机模型 · 免费" : "云端模型 · " + config.model }}</span></div>
-      <n-space><n-button secondary :disabled="busy" @click="showSettings = !showSettings">{{ showSettings ? "收起设置" : "模型设置" }}</n-button>
+      <div><h1>AI 助手</h1><span class="sub">{{ bookMode ? "公开图书目录" : local ? "本机模型 · 免费" : "云端模型 · " + config.model }}</span></div>
+      <n-space v-if="!bookMode"><n-button secondary :disabled="busy" @click="showSettings = !showSettings">{{ showSettings ? "收起设置" : "模型设置" }}</n-button>
         <n-button secondary :disabled="busy" @click="newChat">新对话</n-button></n-space>
     </header>
-    <section v-if="showSettings" class="settings">
+    <section v-if="showSettings && !bookMode" class="settings">
       <n-form :disabled="busy || !ready" label-placement="top">
         <n-form-item label="对话模型"><n-select :value="engine" :options="engineOptions" @update:value="changeEngine" /></n-form-item>
         <template v-if="engine === 'cloud' && mode !== 'data'">
@@ -178,7 +180,12 @@ onMounted(async () => {
       <n-alert v-if="settingsError" type="error">{{ settingsError }}</n-alert>
     </section>
     <section class="conversation">
-      <nav aria-label="查询方式"><button v-for="item in modes" :key="item.value" :class="{ active: mode === item.value }" :aria-pressed="mode === item.value" :disabled="busy" @click="mode = item.value">{{ item.label }}</button></nav>
+      <nav aria-label="查询方式">
+        <button v-for="item in modes" :key="item.value" :class="{ active: !bookMode && mode === item.value }" :aria-pressed="!bookMode && mode === item.value" :disabled="busy" @click="bookMode = false; mode = item.value">{{ item.label }}</button>
+        <button :class="{ active: bookMode }" :aria-pressed="bookMode" :disabled="busy" @click="bookMode = true">图书查询</button>
+      </nav>
+      <BookCatalogue v-if="bookMode" />
+      <template v-else>
       <div class="hint">{{ current.hint }}</div>
       <div ref="chatLog" class="log" role="log" aria-live="polite">
         <div v-if="!turns.length && !pending" class="starter"><p>试试这样问</p>
@@ -200,6 +207,7 @@ onMounted(async () => {
         <n-input v-model:value="input" type="textarea" :autosize="{ minRows: 2, maxRows: 5 }" maxlength="4500" placeholder="输入问题，Enter 发送，Shift+Enter 换行" @keydown.enter.exact="handleEnter" />
         <n-button type="primary" :loading="sending" :disabled="busy || !ready || !input.trim()" @click="send(input)">发送</n-button>
       </div>
+      </template>
     </section>
   </main>
 </template>

@@ -1,0 +1,75 @@
+name: Windows package
+on:
+  push:
+    branches: ['release-qa/**']
+  pull_request:
+    paths: ['src/**', 'src-tauri/**', 'scripts/**', 'vendor/**', 'package*.json', '.github/workflows/windows-package.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-x64:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install project dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Run frontend catalog tests
+        run: node --test tests/book-catalogue.test.mjs
+      - name: Build Windows desktop app
+        run: npm run tauri -- build --ci --no-bundle --target x86_64-pc-windows-msvc
+      - name: Run Rust tests
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --target x86_64-pc-windows-msvc
+      - name: Install NSIS if needed
+        shell: pwsh
+        run: |
+          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $nsis)) {
+            choco install nsis --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw "NSIS install failed." }
+          }
+          if (-not (Test-Path $nsis)) { throw "NSIS makensis is missing" }
+      - name: Build same-path lightweight installer
+        shell: pwsh
+        run: |
+          $version = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          $release = Join-Path $PWD 'src-tauri\target\x86_64-pc-windows-msvc\release'
+          $work = Join-Path $env:RUNNER_TEMP 'tiyu-setup'
+          New-Item -ItemType Directory -Path $work, 'release-artifacts' -Force | Out-Null
+          Copy-Item (Join-Path $release 'tiyu-zhijiao.exe') $work
+          $registry = Join-Path $env:USERPROFILE '.cargo\registry\src'
+          $loader = Get-ChildItem $registry -Filter WebView2Loader.dll -Recurse -File |
+            Where-Object FullName -Like '*webview2-com-sys-0.38.2*x64*' | Select-Object -First 1
+          if (-not $loader) { throw 'Could not locate the x64 WebView2 loader from the locked crate.' }
+          Copy-Item $loader.FullName $work
+          $name = "TiyuZhijiao-${version}-windows-x64-setup.exe"
+          $output = Join-Path $PWD "release-artifacts\$name"
+          Push-Location scripts
+          try {
+            & "${env:ProgramFiles(x86)}\NSIS\makensis.exe" "/DOUTPUT=$output" "/DPAYLOAD=$work" "/DAPP_VERSION=$version" windows-setup.nsi
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path $output)) { throw 'NSIS failed to produce the installer.' }
+          } finally { Pop-Location }
+          $hash = (Get-FileHash -Algorithm SHA256 $output).Hash.ToLowerInvariant()
+          "$hash  $name" | Set-Content -Encoding ascii release-artifacts/SHA256SUMS.txt
+      - name: Smoke-test installer
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem release-artifacts -Filter '*.exe' -File | Select-Object -First 1
+          $install = Join-Path $env:RUNNER_TEMP 'tiyu-install-test'
+          $result = Start-Process $setup.FullName -ArgumentList '/S', "/D=$install" -Wait -PassThru
+          if ($result.ExitCode -ne 0) { throw "Installer returned $($result.ExitCode)" }
+          foreach ($name in @('tiyu-zhijiao.exe', 'WebView2Loader.dll', 'Uninstall.exe', 'demo\weekly-schedule.csv')) {
+            if (-not (Test-Path (Join-Path $install $name))) { throw "Installer missed $name" }
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-x64-installer
+          path: release-artifacts/
+          if-no-files-found: error
