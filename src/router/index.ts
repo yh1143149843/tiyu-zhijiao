@@ -1,3 +1,4 @@
+import { teacherUtilities } from "../utils/navigation";
 import CloudSyncView from "../pages/CloudSyncView.vue";
 import NationalStandardsView from "../pages/NationalStandardsView.vue";
 import MaterialsView from "../pages/MaterialsView.vue";
@@ -38,7 +39,13 @@ const router = createRouter({
     { path: "/tournament", component: TournamentView },
     { path: "/ppt-master", component: () => import("../pages/PptMasterView.vue") },
     { path: "/image-gen", component: () => import("../pages/ImageGenView.vue") },
+    { path: "/avatar", alias: "/vidu", component: () => import("../pages/LocalAvatarView.vue") },
     { path: "/sports-drawing", component: SportsDrawingView },
+    ...teacherUtilities.map(item => ({
+      path: item.key,
+      component: () => import("../pages/TeacherUtilityView.vue"),
+      props: { kind: item.kind, title: item.label },
+    })),
     { path: "/convert", component: ConvertView },
     {
       path: "/electives",

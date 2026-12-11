@@ -1,6 +1,6 @@
 Unicode true
 RequestExecutionLevel user
-Name "体育智教 0.6.0"
+Name "体育智教 0.6.1"
 OutFile "${OUTPUT}"
 InstallDir "$LOCALAPPDATA\Programs\TiyuZhijiao"
 InstallDirRegKey HKCU "Software\TiyuZhijiao" "InstallDir"
@@ -31,6 +31,7 @@ Section "体育智教"
   File "install_local_ai.ps1"
   File "install_document_tools.ps1"
   File "install_ppt_master.ps1"
+  File "install_local_image_ai.ps1"
 !ifdef AI_PAYLOAD
   SetOutPath "$INSTDIR\ai"
   SetCompress off
@@ -47,7 +48,7 @@ Section "体育智教"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   WriteRegStr HKCU "Software\TiyuZhijiao" "InstallDir" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TiyuZhijiao" "DisplayName" "体育智教"
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TiyuZhijiao" "DisplayVersion" "0.6.0"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TiyuZhijiao" "DisplayVersion" "0.6.1"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TiyuZhijiao" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\TiyuZhijiao" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   CreateShortcut "$SMPROGRAMS\体育智教.lnk" "$INSTDIR\tiyu-zhijiao.exe"

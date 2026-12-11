@@ -146,3 +146,10 @@ pub async fn comfy_image(job: String) -> Result<Option<String>, String> {
     }
     Ok(Some(STANDARD.encode(data)))
 }
+#[tauri::command]
+pub fn comfy_installed_folder() -> Option<String> {
+    let path = std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
+        .join("TiyuZhijiao/image-setup/ComfyUI_windows_portable");
+    (path.join("python_embeded/python.exe").is_file() && path.join("ComfyUI/main.py").is_file())
+        .then(|| path.to_string_lossy().into_owned())
+}

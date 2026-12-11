@@ -3,6 +3,18 @@ use std::{fs, path::{Path, PathBuf}, process::{Command, Output}, time::{SystemTi
 use tauri::AppHandle;
 use tauri_plugin_dialog::DialogExt;
 
+#[tauri::command]
+pub async fn pick_audio_files(app: AppHandle) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let selected = app.dialog().file().set_title("选择音频文件")
+            .add_filter("音频", &["mp3", "wav", "m4a", "aac", "flac", "ogg", "opus", "wma", "aiff", "amr", "m4b", "webm"])
+            .blocking_pick_files().unwrap_or_default();
+        selected.into_iter().map(|file| file.into_path()
+            .map(|path| path.to_string_lossy().into_owned())
+            .map_err(|error| error.to_string())).collect()
+    }).await.map_err(|error| error.to_string())?
+}
+
 fn command(program: impl AsRef<std::ffi::OsStr>) -> Command {
     let mut cmd = Command::new(program);
     #[cfg(windows)]
@@ -25,6 +37,18 @@ fn convert(source: &Path, folder: &Path, kind: &str) -> Result<(), String> {
     let extension = source.extension().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
     let target = folder.join(stem).with_extension(kind);
     match (extension.as_str(), kind) {
+        (_, "mp3" | "wav" | "m4a" | "flac" | "ogg" | "opus") => {
+            let winget = std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+                .map(|root| root.join("Microsoft/WinGet/Packages"));
+            let installed = winget.and_then(|root| fs::read_dir(root).ok()).into_iter().flatten()
+                .filter_map(Result::ok).filter(|entry| entry.file_name().to_string_lossy().starts_with("Gyan.FFmpeg_"))
+                .filter_map(|entry| fs::read_dir(entry.path()).ok()).flatten().filter_map(Result::ok)
+                .map(|entry| entry.path().join("bin/ffmpeg.exe")).find(|path| path.is_file());
+            let program = installed.unwrap_or_else(|| PathBuf::from("ffmpeg.exe"));
+            check(command(program).args(["-nostdin", "-n", "-protocol_whitelist", "file,pipe", "-i"]).arg(source)
+                .args(["-map", "0:a:0", "-vn"]).arg(&target).output())
+                .map_err(|error| format!("{error}。请确认已安装 FFmpeg，并重新启动体育智教。"))?;
+        }
         ("pdf", "docx" | "xlsx" | "pptx" | "png") => {
             let modules = std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
                 .ok_or("找不到本机应用数据目录")?.join("TiyuZhijiao").join("conversion-python");

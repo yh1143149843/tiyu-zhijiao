@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useRoute } from "vue-router";
+import AboutSettings from "../components/AboutSettings.vue";
 import AppearanceSettings from "../components/AppearanceSettings.vue";
 import TeacherProfileView from "./TeacherProfileView.vue";
 const route = useRoute();
@@ -474,7 +475,7 @@ onMounted(() => {
   <div>
     <h2 style="margin-top: 0">设置</h2>
 
-    <n-tabs :key="String(route.query.tab ?? 'items')" :default-value="route.query.tab === 'profile' ? 'profile' : 'items'" type="line" animated>
+    <n-tabs :key="String(route.query.tab ?? 'items')" :default-value="route.query.tab === 'profile' || route.query.tab === 'about' ? route.query.tab : 'items'" type="line" animated>
       <n-tab-pane name="appearance" tab="外观"><AppearanceSettings /></n-tab-pane>
       <n-tab-pane name="profile" tab="教师资料"><TeacherProfileView /></n-tab-pane>
       <n-tab-pane name="items" tab="项目库">
@@ -505,7 +506,7 @@ onMounted(() => {
 
       <n-tab-pane name="menu" tab="导航排序">
         <n-alert type="info" :show-icon="false" style="margin-bottom: 12px">
-          在同一分类内拖动条目或使用上下按钮。保存后侧栏立即更新。
+          在同一分类内拖动条目或使用上下按钮。新增工具会自动列入「教师工具」。保存后侧栏立即更新。
         </n-alert>
         <n-space vertical style="max-width: 560px">
           <template v-for="(row, i) in menuOrderRows" :key="row.key">
@@ -543,6 +544,7 @@ onMounted(() => {
           <n-button type="primary" :loading="menuOrderSaving" @click="saveMenuOrder" style="width: 160px">
             保存导航顺序
           </n-button>
+          <n-button :disabled="menuOrderSaving" @click="menuOrder = []">使用默认顺序</n-button>
         </n-space>
       </n-tab-pane>
 
@@ -561,35 +563,7 @@ onMounted(() => {
       </n-tab-pane>
 
       <n-tab-pane name="about" tab="关于">
-        <n-alert type="info" :show-icon="false" style="margin-bottom: 12px">
-          <strong>《体育智教》v0.2.0 — 中小学体育教师轻量化工作台</strong>
-          <br />
-          技术栈:Tauri 2 + Vue 3 + TypeScript + SQLite,本地部署、数据优先保存在本机,离线可用。
-        </n-alert>
-        <n-card title="它为你做什么" size="small" style="margin-bottom: 12px">
-          <ul style="margin: 0; padding-left: 18px; line-height: 1.9">
-            <li><b>管班级和学生档案</b>:快速创建班级,维护学生名单(支持 Word / Excel / CSV 名单导入、手动添加、编辑与转出)。</li>
-            <li><b>录成绩、算标准分</b>:按班级+项目+日期录入成绩(如跳绳、50米跑、肺活量、立定跳远、引体向上、1000米跑等),
-              系统按《国家学生体质健康标准(2014年修订)》自动折算标准分与等级(优秀/良好/及格/不及格),减轻查表负担。</li>
-            <li><b>看进步、留历史</b>:同一学生同一项目的历次成绩自动留档,进步趋势可视化,方便学期对比、家校沟通。</li>
-            <li><b>导入导出</b>:成绩和名单支持 CSV / Excel / Word / 文本多格式导入,也可导出 CSV,与学校既有表格无缝衔接。</li>
-            <li><b>标准可调</b>:内置国家体测全项目评分标准(小学一年级~高中三年级),也支持自定义项目(如排球垫球)与自定义标准,贴合本校实际。</li>
-            <li><b>数据自己管</b>:所有数据保存在本机应用数据目录,不联网、不上传;提供一键备份与恢复,换电脑也能带走。</li>
-          </ul>
-        </n-card>
-        <n-card title="目前包含哪些项目" size="small" style="margin-bottom: 12px">
-          <p style="margin: 0; line-height: 1.9">
-            国家体测:体重指数(BMI)、肺活量、50米跑、坐位体前屈、1分钟跳绳、立定跳远、
-            1分钟仰卧起坐、引体向上、50米×8往返跑、800米跑、1000米跑。
-            <br />
-            自定义:可根据教学需要添加任意项目与评分标准(如排球垫球、篮球运球等)。
-          </p>
-        </n-card>
-        <n-card title="规划中模块" size="small">
-          <p style="margin: 0; line-height: 1.9">
-            扬长课(如排球)、训练队(如篮球、排球、足球)、数据中心与班级对比报表、Excel 全量导入导出、云端同步。
-          </p>
-        </n-card>
+        <AboutSettings />
       </n-tab-pane>
     </n-tabs>
 

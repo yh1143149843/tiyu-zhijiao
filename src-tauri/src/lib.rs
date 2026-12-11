@@ -57,7 +57,8 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler({
+            let handler: fn(tauri::ipc::Invoke<tauri::Wry>) -> bool = tauri::generate_handler![
             commands::classes::list_classes,
             commands::classes::create_class,
             commands::classes::update_class,
@@ -98,6 +99,7 @@ pub fn run() {
             commands::csv::save_text_file,
             commands::csv::save_binary_file,
             commands::image_gen::comfy_pick_folder,
+            commands::image_gen::comfy_installed_folder,
             commands::image_gen::comfy_start,
             commands::image_gen::comfy_models,
             commands::image_gen::comfy_submit,
@@ -107,6 +109,7 @@ pub fn run() {
             commands::csv::xlsx_to_csv,
             commands::convert::detect_engines,
             commands::convert_jobs::convert_documents,
+            commands::convert_jobs::pick_audio_files,
             commands::backup::export_backup,
             commands::backup::import_backup,
             commands::teaching::sync_export_teaching,
@@ -146,10 +149,22 @@ pub fn run() {
             commands::ai::save_ai_config,
             commands::ai::ai_chat,
             commands::ai::open_ai_source,
+            commands::teacher_tools::sharex_capture,
+            commands::teacher_tools::search_gutenberg,
+            commands::avatar::avatar_voice,
+            commands::avatar::save_avatar_video,
+            commands::smartedu::open_smartedu_sport,
             commands::sync_snapshot::sync_export,
             commands::sync_snapshot::sync_import,
             commands::ai::ai_diagnose,
-        ])
+            ];
+            move |invoke: tauri::ipc::Invoke<tauri::Wry>| {
+                if invoke.message.webview().label() != "main" {
+                    return false;
+                }
+                handler(invoke)
+            }
+        })
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|_, event| {

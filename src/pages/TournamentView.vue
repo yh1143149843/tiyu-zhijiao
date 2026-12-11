@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { NButton, NCard, NInput, NSelect, NSpace, useDialog, useMessage } from "naive-ui";
+import { NButton, NCard, NInput, NInputNumber, NSelect, NSpace, useDialog, useMessage } from "naive-ui";
 import { api } from "../api";
 import { generateMatches, parseTeamNames, type CompetitionFormat, type Match } from "../utils/tournament";
 
@@ -10,6 +10,8 @@ const teamText = ref("");
 const format = ref<CompetitionFormat>("single");
 const matches = ref<Match[]>([]);
 const currentFormat = ref<CompetitionFormat>("single");
+const groups = ref(1);
+const isLeague = computed(() => format.value === "single" || format.value === "double");
 const formats: { label: string; value: CompetitionFormat }[] = [
   {label:"单循环",value:"single"},{label:"双循环",value:"double"},
   {label:"单淘汰",value:"knockout"},{label:"自定义编排",value:"custom"},
@@ -22,11 +24,12 @@ try {
     format.value = saved.format;
     currentFormat.value = saved.currentFormat ?? saved.format;
     matches.value = saved.matches;
+    groups.value = Number.isInteger(saved.groups) && saved.groups >= 1 && saved.groups <= 8 ? saved.groups : 1;
   }
 } catch { /* use blank planner */ }
-watch([name, teamText, format, matches, currentFormat], () => {
+watch([name, teamText, format, matches, currentFormat, groups], () => {
   localStorage.setItem(key, JSON.stringify({
-    name:name.value,teamText:teamText.value,format:format.value,matches:matches.value,currentFormat:currentFormat.value,
+    name:name.value,teamText:teamText.value,format:format.value,matches:matches.value,currentFormat:currentFormat.value,groups:groups.value,
   }));
 }, {deep:true});
 const teamNames = computed(() => parseTeamNames(teamText.value));
@@ -52,7 +55,7 @@ function generate() {
   async function apply() {
     generating.value = true;
     try {
-      matches.value = selected === "custom" ? [] : await generateMatches(teams, selected);
+      matches.value = selected === "custom" ? [] : await generateMatches(teams, selected, groups.value);
       currentFormat.value = selected;
       if (selected === "custom") addCustom();
       else message.success(`已生成 ${matches.value.length} 场比赛`);
@@ -105,6 +108,10 @@ async function exportCsv() {
         <span v-for="team in teamOptions" :key="team.value">{{ team.label }}</span>
       </div>
       <p v-if="duplicates.length" role="alert">重复队名：{{ duplicates.join("、") }}</p>
+      <n-space v-if="isLeague" align="center" style="margin-bottom:12px">
+        <label for="tournament-groups">循环赛分组数</label>
+        <n-input-number id="tournament-groups" :value="groups" :min="1" :max="8" :step="1" @update:value="groups = $event ?? 1" />
+      </n-space>
       <p v-if="format === 'knockout'" class="muted">录入顺序作为种子顺序。首轮轮空队伍自动晋级。</p>
       <p v-if="format === 'custom'" class="muted">逐场选择对阵队伍，并填写轮次、时间、场地。</p>
       <n-button type="primary" :loading="generating" @click="generate">{{ format === 'custom' ? '开始自定义' : '生成赛程' }}</n-button>

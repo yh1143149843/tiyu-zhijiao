@@ -41,6 +41,13 @@ async function openSource() {
   try { await invoke("open_ai_source", { url: source }); }
   catch (error) { message.error(String(error)); }
 }
+const openingSmartEdu = ref(false);
+async function openSmartEdu(external = false) {
+  openingSmartEdu.value = true;
+  try { await invoke("open_smartedu_sport", { external }); }
+  catch (error) { message.error(String(error)); }
+  finally { openingSmartEdu.value = false; }
+}
 async function openLocal() {
   try {
     const paths = await api.pickAnyFiles(false, "选择本地备课文件");
@@ -77,6 +84,19 @@ async function download() {
       <div><h2>备课资料</h2><p>小学体育原创配套资源，可离线查看和下载。</p></div>
       <n-space><n-button @click="openLocal">打开本地资料</n-button><n-button @click="openSource">四川 AI 助教原站</n-button></n-space>
     </header>
+
+    <n-card class="smartedu" size="small" title="国家中小学智慧教育平台 · 体育专区">
+      <n-space vertical size="small">
+        <div class="smartedu-sections" aria-label="官方体育栏目">
+          <n-tag v-for="name in ['体育与健康课程', '运动技能', '体育活动', '健康服务']" :key="name" size="small" :bordered="false">{{ name }}</n-tag>
+        </div>
+        <div>在官方页面查看完整目录和最新资源。查看教材、视频及登录需要联网。</div>
+        <n-space>
+          <n-button size="small" type="primary" :loading="openingSmartEdu" @click="openSmartEdu()">在体育智教中浏览</n-button>
+          <n-button size="small" :disabled="openingSmartEdu" @click="openSmartEdu(true)">在系统浏览器打开</n-button>
+        </n-space>
+      </n-space>
+    </n-card>
 
     <div class="filters">
       <label>教材版本<n-select v-model:value="edition" :options="options(['人教版', '通用'])" placeholder="全部版本" clearable /></label>
@@ -121,6 +141,8 @@ async function download() {
 </template>
 
 <style scoped>
+.smartedu { margin-bottom:16px; }
+.smartedu-sections { display:flex; flex-wrap:wrap; gap:8px; }
 .materials { max-width: 1100px; margin: auto; color: #244337; }
 .material-head, .search-row, .slide-controls { display:flex; align-items:center; gap:12px; }
 .material-head { justify-content:space-between; margin-bottom:18px; flex-wrap:wrap; }

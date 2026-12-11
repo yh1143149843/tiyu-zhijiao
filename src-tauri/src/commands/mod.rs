@@ -18,3 +18,6 @@ pub mod students;
 pub mod teacher;
 pub mod teaching;
 pub mod image_gen;
+pub mod smartedu;
+pub mod teacher_tools;
+pub mod avatar;

@@ -94,7 +94,13 @@ async function save() {
 }
 
 function open(url: string) { api.openAiSource(url).catch(error => message.error(String(error))); }
-onMounted(refresh);
+onMounted(async () => {
+  if (!folder.value) {
+    try { folder.value = await invoke<string | null>("comfy_installed_folder") ?? ""; }
+    catch { /* manual setup remains available */ }
+  }
+  await refresh();
+});
 onUnmounted(() => { active = false; });
 </script>
 

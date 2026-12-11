@@ -15,7 +15,8 @@ import {
   type GlobalThemeOverrides,
 } from "naive-ui";
 import WorkbenchReminders from "./components/WorkbenchReminders.vue";
-import { navigation, orderedNavigation, savedNavigationOrder } from "./utils/navigation";
+import CaptureShortcuts from "./components/CaptureShortcuts.vue";
+import { navigation, orderedNavigation, savedNavigationOrder, teacherUtilities } from "./utils/navigation";
 import { accentColor, appearance, isDark } from "./stores/appearance";
 import { cloudSession } from "./stores/cloudSession";
 import { api } from "./api";
@@ -55,6 +56,7 @@ onMounted(async () => {
 
 const activeKey = computed(() => {
   const p = route.path;
+  if (teacherUtilities.some(tool => tool.key === p)) return p;
   if (p.startsWith("/classes") || p.startsWith("/student")) return "/classes";
   if (p.startsWith("/scores")) return "/scores";
   if (p.startsWith("/large-unit")) return "/large-unit";
@@ -68,6 +70,7 @@ const activeKey = computed(() => {
   if (p.startsWith("/tournament")) return "/tournament";
   if (p.startsWith("/ppt-master")) return "/ppt-master";
   if (p.startsWith("/image-gen")) return "/image-gen";
+  if (p === "/avatar" || p === "/vidu") return "/avatar";
   if (p.startsWith("/sports-drawing")) return "/sports-drawing";
   if (p.startsWith("/convert")) return "/convert";
   if (p.startsWith("/settings")) return "/settings";
@@ -83,7 +86,7 @@ function onMenuSelect(key: string) {
   <n-config-provider :locale="zhCN" :date-locale="dateZhCN" :theme="isDark ? darkTheme : null" :theme-overrides="themeOverrides">
     <n-message-provider>
       <n-dialog-provider>
-        <WorkbenchReminders />
+          <WorkbenchReminders />
         <n-layout has-sider style="height: 100vh">
           <n-layout-sider
             bordered
@@ -110,6 +113,7 @@ function onMenuSelect(key: string) {
               :item-props="() => ({ style: { margin: '0', padding: '0 4px' } })"
               @update:value="onMenuSelect"
             />
+            <CaptureShortcuts :collapsed="collapsed" />
             <router-link v-if="!collapsed" to="/cloud-sync" class="account-entry">{{ cloudSession ? "同步账号" : "登录账号" }}</router-link>
             <router-link to="/settings" class="settings-entry" :class="{ active: activeKey === '/settings' }" aria-label="设置" title="设置">
               <span class="settings-orb" aria-hidden="true">⚙</span>

@@ -1,7 +1,8 @@
 import PptxGenJS from "pptxgenjs";
+import JSZip from "jszip";
 
 /** Export the same artwork used by the preview as editable slide objects. */
-export async function exportPptx(slides: string[]) {
+export async function exportPptx(slides: string[], fade = false) {
   const deck = new PptxGenJS();
   deck.layout = "LAYOUT_WIDE";
   const parse = new DOMParser();
@@ -30,5 +31,13 @@ export async function exportPptx(slides: string[]) {
     }
   }
   const buffer = await deck.write({ outputType: "arraybuffer", compression: true }) as ArrayBuffer;
+  if (fade) {
+    const archive = await JSZip.loadAsync(buffer);
+    for (const slide of archive.file(/^ppt\/slides\/slide\d+\.xml$/)) {
+      const xml = await slide.async("text");
+      archive.file(slide.name, xml.replace("</p:sld>", '<p:transition spd="med"><p:fade/></p:transition></p:sld>'));
+    }
+    return Array.from(await archive.generateAsync({ type: "uint8array", compression: "DEFLATE" }));
+  }
   return Array.from(new Uint8Array(buffer));
 }
