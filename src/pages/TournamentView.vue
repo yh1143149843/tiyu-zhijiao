@@ -5,6 +5,30 @@ import { api } from "../api";
 import { generateMatches, parseTeamNames, type CompetitionFormat, type Match } from "../utils/tournament";
 
 const key = "tiyu.tournament.v1";
+const brief = ref("");
+function fromBrief() {
+  const text=brief.value.trim();
+  const rule=[...formats].sort((a,b)=>b.label.length-a.label.length).find(item=>text.includes(item.label));
+  const roster=text.match(/(?:参赛队伍|参赛学校|队伍|名单)\s*[:：]\s*([^。\n；;]+)/)?.[1] ??
+    text.split(/[。\n；;]/).find(part=>parseTeamNames(part).length>=2);
+  if (!roster) {message.warning("请用顿号列出队名，如甲校、乙校、丙校");return;}
+  const cleaned=roster.replace(/^(请为|请给|为)/,"").replace(/(?:进行|采用|实行|打|，)?(?:单循环|双循环|单淘汰|交叉赛).*$/,"");
+  const list=parseTeamNames(cleaned);
+  if(list.length<2 || new Set(list).size!==list.length){message.warning("请检查参赛名单");return;}
+  const duration=text.match(/每场\s*(\d+)\s*分钟/);
+  const count=text.match(/(\d+)\s*(?:个|块|片)?场地/);
+  if(duration) minutes.value=Math.max(1,Number(duration[1]));
+  if(count) courts.value=Math.min(32,Math.max(1,Number(count[1])));
+  const date=text.match(/(\d{4}-\d\d-\d\d)[ T](\d\d:\d\d)/);
+  if(date) start.value=date[1]+"T"+date[2];
+  teamText.value=list.join("、");
+  format.value=text.includes("交叉") ? "cross" : text.includes("季军") ? "bronze" : rule?.value ?? "single";
+  groups.value=1;
+  generate();
+}
+const start = ref("");
+const minutes = ref(30);
+const courts = ref(1);
 const name = ref("");
 const teamText = ref("");
 const format = ref<CompetitionFormat>("single");
@@ -14,7 +38,8 @@ const groups = ref(1);
 const isLeague = computed(() => format.value === "single" || format.value === "double");
 const formats: { label: string; value: CompetitionFormat }[] = [
   {label:"单循环",value:"single"},{label:"双循环",value:"double"},
-  {label:"单淘汰",value:"knockout"},{label:"自定义编排",value:"custom"},
+  {label:"单淘汰",value:"knockout"},{label:"单淘汰＋季军赛",value:"bronze"},
+  {label:"两组循环＋交叉半决赛＋决赛",value:"cross"},{label:"自定义编排",value:"custom"},
 ];
 try {
   const saved = JSON.parse(localStorage.getItem(key) ?? "null");
@@ -45,6 +70,7 @@ function addCustom() {
 }
 function generate() {
   if (generating.value) return;
+  if (!teamText.value.trim() && parseTeamNames(name.value).length >= 2) teamText.value=name.value;
   const selected = format.value;
   const teams = [...teamNames.value];
   if (selected !== "custom" && (teams.length < 2 || duplicates.value.length)) {
@@ -56,6 +82,22 @@ function generate() {
     generating.value = true;
     try {
       matches.value = selected === "custom" ? [] : await generateMatches(teams, selected, groups.value);
+      if (selected !== "custom") {
+        const clock = start.value ? new Date(start.value) : null;
+        let slot=0;
+        let used=0;
+        let previous="";
+        for (const row of matches.value) {
+          const round=row.round.replace(/^第 \d+ 组 · /,"");
+          if (used >= (courts.value || 1) || (previous && previous!==round)) {slot++;used=0;}
+          previous=round;
+          row.venue=String(++used)+" 号场";
+          if(clock) {
+            const time=new Date(clock.getTime()+slot*(minutes.value || 30)*60000);
+            row.time=new Date(time.getTime()-time.getTimezoneOffset()*60000).toISOString().slice(0,16);
+          }
+        }
+      }
       currentFormat.value = selected;
       if (selected === "custom") addCustom();
       else message.success(`已生成 ${matches.value.length} 场比赛`);
@@ -98,6 +140,10 @@ async function exportCsv() {
   <main class="tournament">
     <h2>体育赛事编排</h2>
     <n-card size="small">
+      <n-space vertical style="margin-bottom:16px">
+        <n-input v-model:value="brief" type="textarea" :rows="2" placeholder="例如：参赛队伍：甲校、乙校、丙校、丁校；双循环；2026-12-15 09:00；每场30分钟；2块场地" />
+        <n-button :disabled="!brief.trim()" @click="fromBrief">按描述生成赛程</n-button>
+      </n-space>
       <div class="tournament-inputs">
         <label>赛事名称<n-input v-model:value="name" placeholder="例如：校园排球联赛" /></label>
         <label>赛制<n-select v-model:value="format" :options="formats" /></label>
@@ -114,6 +160,11 @@ async function exportCsv() {
       </n-space>
       <p v-if="format === 'knockout'" class="muted">录入顺序作为种子顺序。首轮轮空队伍自动晋级。</p>
       <p v-if="format === 'custom'" class="muted">逐场选择对阵队伍，并填写轮次、时间、场地。</p>
+      <n-space align="center" style="margin-bottom:14px">
+        <label>开赛时间 <input type="datetime-local" v-model="start" /></label>
+        <label>每场含间歇（分钟）<n-input-number v-model:value="minutes" :min="1" :precision="0" /></label>
+        <label>并行场地数<n-input-number v-model:value="courts" :min="1" :max="32" :precision="0" /></label>
+      </n-space>
       <n-button type="primary" :loading="generating" @click="generate">{{ format === 'custom' ? '开始自定义' : '生成赛程' }}</n-button>
     </n-card>
     <n-card v-if="matches.length" size="small" class="match-card">

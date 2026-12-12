@@ -6,8 +6,8 @@ use tauri_plugin_dialog::DialogExt;
 #[tauri::command]
 pub async fn pick_audio_files(app: AppHandle) -> Result<Vec<String>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let selected = app.dialog().file().set_title("选择音频文件")
-            .add_filter("音频", &["mp3", "wav", "m4a", "aac", "flac", "ogg", "opus", "wma", "aiff", "amr", "m4b", "webm"])
+        let selected = app.dialog().file().set_title("选择音视频文件")
+            .add_filter("音视频", &["mp4","mov","avi","mkv","flv","wmv","m4v","mpeg","ts","mp3", "wav", "m4a", "aac", "flac", "ogg", "opus", "wma", "aiff", "amr", "m4b", "webm"])
             .blocking_pick_files().unwrap_or_default();
         selected.into_iter().map(|file| file.into_path()
             .map(|path| path.to_string_lossy().into_owned())
@@ -32,21 +32,29 @@ fn check(result: std::io::Result<Output>) -> Result<(), String> {
     Err(format!("转换失败：{}", error.trim().chars().take(700).collect::<String>()))
 }
 
-fn convert(source: &Path, folder: &Path, kind: &str) -> Result<(), String> {
+#[derive(Default, Clone, serde::Deserialize)]
+pub struct MediaEdit {
+    start: f64,
+    end: Option<f64>,
+    volume: Option<f64>,
+}
+
+fn convert(source: &Path, folder: &Path, kind: &str, edit: &MediaEdit) -> Result<(), String> {
     let stem = source.file_stem().ok_or("无法读取文件名")?;
     let extension = source.extension().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
     let target = folder.join(stem).with_extension(kind);
     match (extension.as_str(), kind) {
         (_, "mp3" | "wav" | "m4a" | "flac" | "ogg" | "opus") => {
-            let winget = std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
-                .map(|root| root.join("Microsoft/WinGet/Packages"));
-            let installed = winget.and_then(|root| fs::read_dir(root).ok()).into_iter().flatten()
-                .filter_map(Result::ok).filter(|entry| entry.file_name().to_string_lossy().starts_with("Gyan.FFmpeg_"))
-                .filter_map(|entry| fs::read_dir(entry.path()).ok()).flatten().filter_map(Result::ok)
-                .map(|entry| entry.path().join("bin/ffmpeg.exe")).find(|path| path.is_file());
-            let program = installed.unwrap_or_else(|| PathBuf::from("ffmpeg.exe"));
-            check(command(program).args(["-nostdin", "-n", "-protocol_whitelist", "file,pipe", "-i"]).arg(source)
-                .args(["-map", "0:a:0", "-vn"]).arg(&target).output())
+            let program = ffmpeg();
+            let mut job = command(program);
+            job.args(["-v","error","-nostdin","-n","-protocol_whitelist","file,pipe","-i"]).arg(source);
+            if edit.start < 0.0 || edit.end.is_some_and(|end| end <= edit.start) {
+                return Err("结束时间须晚于开始时间".into());
+            }
+            job.arg("-ss").arg(edit.start.to_string());
+            if let Some(end) = edit.end { job.arg("-t").arg((end-edit.start).to_string()); }
+            let volume = edit.volume.unwrap_or(100.0).clamp(0.0,200.0);
+            check(job.args(["-map","0:a:0","-vn","-af",&format!("volume={}",volume/100.0)]).arg(&target).output())
                 .map_err(|error| format!("{error}。请确认已安装 FFmpeg，并重新启动体育智教。"))?;
         }
         ("pdf", "docx" | "xlsx" | "pptx" | "png") => {
@@ -89,7 +97,7 @@ fn convert(source: &Path, folder: &Path, kind: &str) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub async fn convert_documents(app: AppHandle, sources: Vec<String>, kind: String) -> Result<Option<String>, String> {
+pub async fn convert_documents(app: AppHandle, sources: Vec<String>, kind: String, edit: Option<MediaEdit>) -> Result<Option<String>, String> {
     if sources.is_empty() { return Ok(None); }
     tauri::async_runtime::spawn_blocking(move || {
         let Some(folder) = app.dialog().file().set_title("选择转换结果保存位置").blocking_pick_folder() else {
@@ -108,9 +116,37 @@ pub async fn convert_documents(app: AppHandle, sources: Vec<String>, kind: Strin
             } else { PathBuf::from(normalized.strip_prefix(r"\\?\").unwrap_or(&normalized)) };
             let output = if sources.len() == 1 { batch.clone() } else { batch.join(format!("{:02}", index + 1)) };
             if output != batch { fs::create_dir(&output).map_err(|e| e.to_string())?; }
-            convert(&source, &output, &kind)
+            convert(&source, &output, &kind, &edit.clone().unwrap_or_default())
                 .map_err(|e| format!("{}：{e}\n输出文件夹：{}", source.display(), batch.display()))?;
         }
         Ok(Some(batch.to_string_lossy().into_owned()))
+    }).await.map_err(|e| e.to_string())?
+}
+
+fn ffmpeg() -> PathBuf {
+            let winget = std::env::var_os("LOCALAPPDATA").map(PathBuf::from)
+                .map(|root| root.join("Microsoft/WinGet/Packages"));
+            let installed = winget.and_then(|root| fs::read_dir(root).ok()).into_iter().flatten()
+                .filter_map(Result::ok).filter(|entry| entry.file_name().to_string_lossy().starts_with("Gyan.FFmpeg_"))
+                .filter_map(|entry| fs::read_dir(entry.path()).ok()).flatten().filter_map(Result::ok)
+                .map(|entry| entry.path().join("bin/ffmpeg.exe")).find(|path| path.is_file());
+            installed.unwrap_or_else(|| PathBuf::from("ffmpeg.exe"))
+
+}
+
+#[tauri::command]
+pub async fn preview_media(source: String, start: f64, end: Option<f64>, volume:f64) -> Result<String,String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !Path::new(&source).is_file() || start < 0.0 || end.is_some_and(|v| v<=start) {
+            return Err("请检查文件和剪辑时间".into());
+        }
+        let duration = end.map_or(20.0,|v|(v-start).min(20.0));
+        let result = command(ffmpeg()).args(["-v","error","-nostdin","-protocol_whitelist","file,pipe",
+            "-ss",&start.to_string(),"-i",&source,"-t",&duration.to_string(),"-map","0:v:0?","-map","0:a:0",
+            "-vf","scale=480:-2,fps=15","-c:v","libx264","-preset","ultrafast","-pix_fmt","yuv420p",
+            "-af",&format!("volume={}",volume.clamp(0.0,200.0)/100.0),"-c:a","aac",
+            "-movflags","frag_keyframe+empty_moov","-f","mp4","pipe:1"]).output().map_err(|_|"请先安装 FFmpeg")?;
+        if !result.status.success() || result.stdout.is_empty() {return Err("无法预览，请检查文件是否含音轨及起始位置".into());}
+        Ok(STANDARD.encode(result.stdout))
     }).await.map_err(|e| e.to_string())?
 }

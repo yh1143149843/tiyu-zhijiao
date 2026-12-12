@@ -2,7 +2,7 @@ import { ref } from "vue";
 
 export const teacherUtilities = [
   { key: "/bpm", kind: "bpm", label: "BPM 节拍测速" },
-  { key: "/audio-converter", kind: "audio", label: "音频格式转换" },
+  { key: "/audio-converter", kind: "audio", label: "音视频格式转换" },
   { key: "/quick-capture", kind: "capture", label: "快速截图" },
   { key: "/books", kind: "books", label: "图书检索与阅读" },
 ];

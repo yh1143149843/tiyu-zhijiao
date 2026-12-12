@@ -1,7 +1,7 @@
 import { BracketsManager } from "brackets-manager";
 import { InMemoryDatabase } from "brackets-memory-db";
 
-export type CompetitionFormat = "single" | "double" | "knockout" | "custom";
+export type CompetitionFormat = "single" | "double" | "knockout" | "bronze" | "cross" | "custom";
 export interface Match {
   id: number;
   round: string;
@@ -12,7 +12,7 @@ export interface Match {
 }
 
 export function parseTeamNames(input: string) {
-  return input.split(/[\r\n\t、，,；;]+/).map(team => team.trim()).filter(Boolean);
+  return input.replace(/^(?:参赛队伍|参赛学校|队伍|名单)\s*[:：]/gm,"").split(/[\r\n\t、，,；;|]+|(?<=[校队班学])\s+|\s{2,}/).map(team => team.trim().replace(/^\d+[.、)）]\s*/,"")).filter(Boolean);
 }
 
 export async function generateMatches(teams: string[], format: Exclude<CompetitionFormat, "custom">, groups = 1): Promise<Match[]> {
@@ -20,6 +20,19 @@ export async function generateMatches(teams: string[], format: Exclude<Competiti
   const duplicate = teams.find((team, index) => teams.indexOf(team) !== index);
   if (duplicate) throw new Error(`队名重复：${duplicate}`);
 
+  if (format === "cross" || format === "bronze") {
+    if (teams.length < 4) throw new Error("该赛制至少需要四支队伍");
+    const list = format === "cross" ? await generateMatches(teams,"single",2) : await generateMatches(teams,"knockout");
+    const add = (round:string,home:string,away:string) => list.push({id:list.length+1,round,home,away,time:"",venue:""});
+    if (format === "cross") {
+      add("半决赛","第1组第一","第2组第二");
+      add("半决赛","第2组第一","第1组第二");
+    } else list.pop();
+    const [a,b] = list.slice(-2);
+    add("季军赛","第 "+a.id+" 场负者","第 "+b.id+" 场负者");
+    add("决赛","第 "+a.id+" 场胜者","第 "+b.id+" 场胜者");
+    return list;
+  }
   const manager = new BracketsManager(new InMemoryDatabase());
   const knockout = format === "knockout";
   if (!knockout && (!Number.isInteger(groups) || groups < 1 || groups > 8 || groups * 2 > teams.length)) {

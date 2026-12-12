@@ -25,6 +25,12 @@ pub fn run() {
                 let win = window.clone();
                 window.on_window_event(move |event| {
                     use tauri::DragDropEvent;
+                    #[cfg(windows)]
+                    if matches!(event, WindowEvent::CloseRequested { .. }) {
+                        if let Ok(hwnd) = win.hwnd() {
+                            let _ = commands::teacher_tools::dock::position(hwnd.0 as isize,None);
+                        }
+                    }
                     match event {
                         WindowEvent::DragDrop(drag_drop) => match drag_drop {
                             DragDropEvent::Enter { .. } | DragDropEvent::Over { .. } => {
@@ -151,6 +157,10 @@ pub fn run() {
             commands::ai::open_ai_source,
             commands::teacher_tools::sharex_capture,
             commands::teacher_tools::search_gutenberg,
+            commands::teacher_tools::search_library,
+            commands::convert_jobs::preview_media,
+            commands::teacher_tools::dock_sharex,
+            commands::teacher_tools::install_teacher_tool,
             commands::avatar::avatar_voice,
             commands::avatar::save_avatar_video,
             commands::smartedu::open_smartedu_sport,
