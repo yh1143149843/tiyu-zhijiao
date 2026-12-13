@@ -25,12 +25,6 @@ pub fn run() {
                 let win = window.clone();
                 window.on_window_event(move |event| {
                     use tauri::DragDropEvent;
-                    #[cfg(windows)]
-                    if matches!(event, WindowEvent::CloseRequested { .. }) {
-                        if let Ok(hwnd) = win.hwnd() {
-                            let _ = commands::teacher_tools::dock::position(hwnd.0 as isize,None);
-                        }
-                    }
                     match event {
                         WindowEvent::DragDrop(drag_drop) => match drag_drop {
                             DragDropEvent::Enter { .. } | DragDropEvent::Over { .. } => {
@@ -108,6 +102,8 @@ pub fn run() {
             commands::image_gen::comfy_installed_folder,
             commands::image_gen::comfy_start,
             commands::image_gen::comfy_models,
+            commands::image_gen::sd_available,
+            commands::image_gen::sd_generate,
             commands::image_gen::comfy_submit,
             commands::image_gen::comfy_image,
             commands::ppt_master::render_unit_ppt_master,
@@ -159,8 +155,10 @@ pub fn run() {
             commands::teacher_tools::search_gutenberg,
             commands::teacher_tools::search_library,
             commands::convert_jobs::preview_media,
-            commands::teacher_tools::dock_sharex,
             commands::teacher_tools::install_teacher_tool,
+            commands::update::update_windows,
+            commands::avatar::latent_video,
+            commands::avatar::lip_sync,
             commands::avatar::avatar_voice,
             commands::avatar::save_avatar_video,
             commands::smartedu::open_smartedu_sport,

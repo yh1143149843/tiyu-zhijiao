@@ -83,9 +83,7 @@ const dateKey = (date: Date) => [
   date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0"),
 ].join("-");
 const selectedDate = computed(() => dateKey(new Date(selected.value)));
-const clockText = computed(() => clock.value.toLocaleTimeString("zh-CN", {
-  timeZone: "Asia/Shanghai", hourCycle: "h23", hour: "2-digit", minute: "2-digit", second: "2-digit",
-}));
+
 const title = ref("");
 const time = ref("08:00");
 const schedule = ref<ScheduleCellPayload[]>([]);
@@ -181,10 +179,7 @@ onUnmounted(() => clearInterval(timer));
         <p v-else-if="!searchHits.length">没有找到匹配项</p>
       </div>
     </div>
-      <div class="clock">
-        <span>北京时间 · {{ today }}</span>
-        <strong>{{ clockText }}</strong>
-      </div>
+
     </header>
     <div class="workbench-grid">
       <n-card size="small" class="week-card">
@@ -256,13 +251,11 @@ onUnmounted(() => clearInterval(timer));
 .workbench-header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
 .workbench-header h2 { margin: 0; font-size: 2em; white-space: nowrap; }
 .workbench-side { display: grid; min-width: 0; gap: 10px; }
-.clock { display: grid; text-align: right; color: var(--ty-accent); }
-.clock strong { font-size: 26px; font-variant-numeric: tabular-nums; }
 .workbench-grid { display: grid; grid-template-columns: minmax(0, 1fr) clamp(174px, 29cqi, 390px); gap: clamp(8px, 1.6cqi, 24px); align-items: start; }
 .week-card { min-width: 0; }
 .week-card :deep(.n-card__content) { min-width: 0; overflow-wrap:anywhere; }
 @media (min-width: 1440px) and (min-height: 900px) {
-  .week-card :deep(.week) { height: calc(100dvh - 214px); }
+  .week-card :deep(.week) { height: calc(100dvh - 248px); }
   .week-card :deep(.week-break:not(:has(.inline-lesson))), .week-card :deep(.time-block) { height: 2.15em; }
   .week-card :deep(.week thead) { height: 2.15em; }
   .week-card :deep(.week td) { vertical-align: middle; }
@@ -275,7 +268,7 @@ onUnmounted(() => clearInterval(timer));
 .entries { list-style: none; padding: 0; margin: 10px 0 0; }
 .entries li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-bottom: 1px solid #edf0ed; overflow-wrap: anywhere; }
 .done { text-decoration: line-through; color: #626e68; }
-.workbench-search { position: relative; width: min(360px, 100%); margin-right: auto; min-width: 0; }
+.workbench-search { position: relative; flex:1 1 215px; max-width:360px; margin-right: auto; min-width: 0; }
 .search-results { position: absolute; inset: 100% 0 auto; z-index: 3; max-height: 45vh; overflow: auto; background: var(--ty-surface); color: var(--ty-text); border: 1px solid #dfe8e2; border-radius: 8px; box-shadow: 0 8px 20px #173b2420; }
 .search-results button { display: grid; gap: 3px; width: 100%; text-align: left; border: 0; background: var(--ty-surface); color: var(--ty-text); padding: 9px 12px; cursor: pointer; }
 .search-results button:hover, .search-results button:focus-visible { background: var(--ty-tint); }

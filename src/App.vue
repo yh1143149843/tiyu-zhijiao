@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TitleStrip from "./components/TitleStrip.vue";
 import { computed, h, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import {
@@ -15,6 +16,7 @@ import {
   type GlobalThemeOverrides,
 } from "naive-ui";
 import WorkbenchReminders from "./components/WorkbenchReminders.vue";
+import UpdateButton from "./components/UpdateButton.vue";
 import CaptureShortcuts from "./components/CaptureShortcuts.vue";
 import { navigation, orderedNavigation, savedNavigationOrder, teacherUtilities } from "./utils/navigation";
 import { accentColor, appearance, isDark } from "./stores/appearance";
@@ -86,8 +88,8 @@ function onMenuSelect(key: string) {
   <n-config-provider :locale="zhCN" :date-locale="dateZhCN" :theme="isDark ? darkTheme : null" :theme-overrides="themeOverrides">
     <n-message-provider>
       <n-dialog-provider>
-          <WorkbenchReminders />
-        <n-layout has-sider style="height: 100vh">
+          <WorkbenchReminders /><TitleStrip />
+        <n-layout has-sider style="height: calc(100vh - 36px)">
           <n-layout-sider
             bordered
             :native-scrollbar="false"
@@ -114,7 +116,7 @@ function onMenuSelect(key: string) {
               @update:value="onMenuSelect"
             />
             <CaptureShortcuts :collapsed="collapsed" />
-            <router-link v-if="!collapsed" to="/cloud-sync" class="account-entry">{{ cloudSession ? "同步账号" : "登录账号" }}</router-link>
+            <div v-if="!collapsed" class="account-row"><router-link to="/cloud-sync" class="account-entry">{{ cloudSession ? "同步账号" : "登录账号" }}</router-link><UpdateButton /></div>
             <router-link to="/settings" class="settings-entry" :class="{ active: activeKey === '/settings' }" aria-label="设置" title="设置">
               <span class="settings-orb" aria-hidden="true">⚙</span>
               <span v-if="!collapsed">设置</span>
@@ -140,9 +142,10 @@ body,
   height: 100%;
 }
 
-.sidebar { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+.sidebar { display: flex; flex-direction: column; height: calc(100vh - 36px); overflow: hidden; }
 .sidebar .n-menu { min-height: 0; overflow-y: auto; }
 .sidebar .n-menu { flex: 1; }
+.account-row {display:flex;align-items:center;gap:3px;flex:none}
 .account-entry { flex-shrink: 0; padding: 7px 16px; color: #35705a; }
 .settings-entry { flex-shrink: 0; margin: 0 8px 8px; padding: 8px; display: flex; align-items: center; gap: 9px; color: #23463b; text-decoration: none; border-radius: 10px; }
 .settings-entry:hover, .settings-entry.active { background: #e8f0eb; }

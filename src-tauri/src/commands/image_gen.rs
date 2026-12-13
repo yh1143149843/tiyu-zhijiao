@@ -153,3 +153,57 @@ pub fn comfy_installed_folder() -> Option<String> {
     (path.join("python_embeded/python.exe").is_file() && path.join("ComfyUI/main.py").is_file())
         .then(|| path.to_string_lossy().into_owned())
 }
+
+fn local_root() -> Result<std::path::PathBuf,String> {
+    Ok(std::path::PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("无法访问本机应用目录")?).join("TiyuZhijiao/sd"))
+}
+
+#[tauri::command]
+pub fn sd_available() -> bool {
+    local_root().is_ok_and(|root| root.join("engine/sd-cli.exe").is_file() && root.join("sd15.safetensors").is_file())
+}
+
+#[tauri::command]
+pub async fn sd_generate(input: ImageRequest, reference: Option<String>, strength: f32, steps:u32) -> Result<String,String> {
+    static RUNNING:Mutex<()> = Mutex::new(());
+    if input.prompt.trim().is_empty() || input.prompt.len()>8000 || input.negative.len()>4000
+        || ![(512,512),(768,512),(512,768),(1024,1024)].contains(&(input.width,input.height))
+        || !(0.1..=0.95).contains(&strength) || !(4..=50).contains(&steps) {
+        return Err("请检查提示词、尺寸、步数和重绘强度".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard=RUNNING.try_lock().map_err(|_|"已有图片正在生成，请稍候")?;
+        let root=local_root()?;
+        let mut nonce=[0;8];
+        getrandom::fill(&mut nonce).map_err(|e|e.to_string())?;
+        let dir=root.join(format!("job-{:016x}",u64::from_le_bytes(nonce)));
+        std::fs::create_dir(&dir).map_err(|e|e.to_string())?;
+        let result=(|| -> Result<String,String> {
+            let mut command=Command::new(root.join("engine/sd-cli.exe"));
+            #[cfg(windows)]
+            {
+                use std::os::windows::process::CommandExt;
+                command.creation_flags(0x08000000);
+            }
+            command.current_dir(&dir).arg("-m").arg(root.join("sd15.safetensors"))
+                .args(["-W",&input.width.to_string(),"-H",&input.height.to_string(),"-s",&input.seed.to_string(),
+                    "--steps",&steps.to_string(),"-p",&input.prompt,"-n",&input.negative,"-o","result.png"]);
+            if let Some(data)=reference {
+                if data.len()>12_000_000 {return Err("参考图过大".into());}
+                let png=STANDARD.decode(data).map_err(|_|"参考图解码失败")?;
+                if !png.starts_with(b"\x89PNG\r\n\x1a\n"){return Err("请重新选择参考图".into());}
+                std::fs::write(dir.join("input.png"),png).map_err(|e|e.to_string())?;
+                command.args(["-i","input.png","--strength",&strength.to_string()]);
+            }
+            let output=command.output().map_err(|e|format!("本机生图引擎启动失败：{e}"))?;
+            if !output.status.success() || !dir.join("result.png").is_file(){
+                return Err(format!("生图失败，请检查模型和显卡驱动。{}",String::from_utf8_lossy(&output.stderr).lines().last().unwrap_or("")));
+            }
+            let bytes=std::fs::read(dir.join("result.png")).map_err(|e|e.to_string())?;
+            Ok(STANDARD.encode(bytes))
+        })();
+        for file in ["result.png","input.png"] { let _=std::fs::remove_file(dir.join(file)); }
+        let _=std::fs::remove_dir(dir);
+        result
+    }).await.map_err(|e|e.to_string())?
+}

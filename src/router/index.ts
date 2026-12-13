@@ -47,16 +47,8 @@ const router = createRouter({
       props: { kind: item.kind, title: item.label },
     })),
     { path: "/convert", component: ConvertView },
-    {
-      path: "/electives",
-      component: PlaceholderView,
-      props: { title: "扬长课", desc: "排球等扬长课管理,规划中,后续版本开放" },
-    },
-    {
-      path: "/teams",
-      component: PlaceholderView,
-      props: { title: "训练队", desc: "篮球 / 排球 / 足球训练队管理,规划中,后续版本开放" },
-    },
+    { path: "/electives", component: () => import("../pages/SportsGroup.vue"), props: {team:false} },
+    { path: "/teams", component: () => import("../pages/SportsGroup.vue"), props: {team:true} },
     {
       path: "/analytics",
       component: PlaceholderView,

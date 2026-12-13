@@ -4,6 +4,28 @@ import { NAlert, NButton, NCard, NInput, NSelect, NSpace, useMessage } from "nai
 import { invoke } from "@tauri-apps/api/core";
 import { api } from "../api";
 
+const local=ref(false);
+const available=ref(false);
+const reference=ref("");
+const strength=ref(0.55);
+const steps=ref(20);
+async function loadReference(event:Event){
+  const input=event.target as HTMLInputElement;
+  const file=input.files?.[0];
+  if(!file)return;
+  input.value="";
+  try{
+    const image=await createImageBitmap(file);
+    const canvas=document.createElement("canvas");
+    const ratio=Math.min(1,1024/Math.max(image.width,image.height));
+    canvas.width=Math.max(1,Math.round(image.width*ratio));
+    canvas.height=Math.max(1,Math.round(image.height*ratio));
+    canvas.getContext("2d")!.drawImage(image,0,0,canvas.width,canvas.height);
+    image.close();
+    reference.value=canvas.toDataURL("image/png");
+    size.value=canvas.width>canvas.height?"768x512":canvas.width<canvas.height?"512x768":"512x512";
+  }catch{message.error("无法读取参考图，请选择 PNG、JPEG 或 WebP")}
+}
 const message = useMessage();
 const key = "tiyu.comfy.portableFolder";
 const folder = ref(localStorage.getItem(key) ?? "");
@@ -64,13 +86,32 @@ async function start() {
   finally { connecting.value = false; }
 }
 
+const translating=ref(false);
+async function translate(){
+  translating.value=true;
+  const before=prompt.value;
+  try{
+    const reply=await api.aiChat("","","",[{role:"user",content:"把以下绘画描述翻译成简练的英文图片提示词。只输出英文提示词，不解释："+before}],true,"chat");
+    if(prompt.value===before && reply.content.trim())prompt.value=reply.content.trim();
+  }catch(error){message.error(String(error))}
+  finally{translating.value=false}
+}
+
 async function generate() {
-  if (!model.value || !prompt.value.trim() || generating.value) return;
+  if ((!local.value && !model.value) || !prompt.value.trim() || generating.value) return;
   generating.value = true;
   status.value = "正在提交生图任务…";
   try {
     const [width, height] = size.value.split("x").map(Number);
     const selectedSeed = crypto.getRandomValues(new Uint32Array(1))[0];
+    if(local.value){
+      status.value="本机正在生成，请稍候…";
+      png.value=await invoke<string>("sd_generate",{
+        input:{model:"sd15",prompt:prompt.value.trim(),negative:negative.value.trim(),width,height,seed:selectedSeed},
+        reference:reference.value.split(",")[1]||null,strength:strength.value,steps:steps.value
+      });
+      seed.value=selectedSeed;status.value="";return;
+    }
     const job = await invoke<string>("comfy_submit", {
       input: { model: model.value, prompt: prompt.value.trim(), negative: negative.value.trim(), width, height, seed: selectedSeed },
     });
@@ -95,6 +136,8 @@ async function save() {
 
 function open(url: string) { api.openAiSource(url).catch(error => message.error(String(error))); }
 onMounted(async () => {
+  available.value=await invoke<boolean>("sd_available").catch(()=>false)===true;
+  if(available.value){local.value=true;return}
   if (!folder.value) {
     try { folder.value = await invoke<string | null>("comfy_installed_folder") ?? ""; }
     catch { /* manual setup remains available */ }
@@ -107,7 +150,12 @@ onUnmounted(() => { active = false; });
 <template>
   <main class="image-tool">
     <h2>AI 生图</h2>
-    <n-card size="small" title="本机 ComfyUI">
+    <n-space v-if="available" align="center">
+      <n-button :type="local?'primary':'default'" @click="local=true;status=''">本地 Stable Diffusion 1.5</n-button>
+      <n-button :type="!local?'primary':'default'" @click="local=false;refresh()">ComfyUI</n-button>
+    </n-space>
+    <n-alert v-if="local && status" :type="generating?'info':'warning'">{{status}}</n-alert>
+    <n-card v-if="!local" size="small" title="本机 ComfyUI">
       <n-space vertical>
         <n-space align="center">
           <strong>{{ connected ? "已连接" : "未连接" }}</strong>
@@ -129,29 +177,39 @@ onUnmounted(() => { active = false; });
     <div class="studio">
       <n-card size="small" title="生成设置">
         <form class="settings" @submit.prevent="generate">
+          <template v-if="local">
+            <strong>{{reference?'图生图':'文生图'}} · 参考图可选</strong>
+            <input type="file" accept="image/png,image/jpeg,image/webp" @change="loadReference" />
+            <template v-if="reference"><img :src="reference" alt="参考图" style="max-height:160px"/>
+              <label>重绘强度 {{strength}}<input type="range" min="0.1" max="0.95" step="0.05" v-model.number="strength"/></label>
+              <n-button @click="reference=''">移除参考图</n-button>
+            </template>
+            <label>采样步数 {{steps}}<input type="range" min="4" max="50" v-model.number="steps"/></label>
+          </template>
           <label>示例提示词</label>
           <n-space><n-button v-for="preset in presets" :key="preset.label" size="small" @click="prompt = preset.text">{{ preset.label }}</n-button></n-space>
           <label>图像描述
             <n-input v-model:value="prompt" aria-label="图像描述" :input-props="{'aria-label':'图像描述'}" type="textarea"
               :autosize="{minRows:4,maxRows:8}" :maxlength="2000" placeholder="例如，描述场景、构图、颜色和插画风格。SD 1.5 建议使用英文提示词。" />
           </label>
+          <n-button v-if="/[一-龥]/.test(prompt)" :loading="translating" @click="translate">本机 AI 转英文提示词</n-button>
           <label>排除内容（选填）
             <n-input v-model:value="negative" :maxlength="1000" placeholder="例如：text, watermark, blurry" />
           </label>
-          <label>模型
+          <label v-if="!local">模型
             <n-select v-model:value="model" aria-label="模型" :options="models.map(value=>({label:value,value}))" />
           </label>
           <label>尺寸
             <n-select v-model:value="size" aria-label="尺寸"
               :options="['512x512','768x512','512x768','1024x1024'].map(value=>({label:value.replace('x',' × '),value}))" />
           </label>
-          <n-button type="primary" attr-type="submit" :disabled="!connected || !model || !prompt.trim()" :loading="generating">生成图片</n-button>
+          <n-button type="primary" attr-type="submit" :disabled="(!local && (!connected || !model)) || !prompt.trim()" :loading="generating">生成图片</n-button>
         </form>
       </n-card>
       <n-card size="small" title="图片预览">
         <n-space v-if="preview" vertical>
           <img :src="preview" alt="生成的教学图片" />
-          <n-button @click="save">保存 PNG</n-button>
+          <n-button v-if="local" @click="reference=preview">用作参考图</n-button><n-button @click="save">保存 PNG</n-button>
         </n-space>
         <p v-else>生成后可在这里查看并另存图片。</p>
       </n-card>

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, nextTick, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import { NButton, NCard, NInput, NInputNumber, NPopconfirm, NSelect, NSpace, useMessage } from "naive-ui";
+import { NButton, NCard, NInput, NInputNumber, NSelect, NSpace, useMessage } from "naive-ui";
+import CaptureDesk from "../components/CaptureDesk.vue";
 import { api } from "../api";
 
 defineProps<{ kind: string; title: string }>();
@@ -94,33 +95,6 @@ async function refreshPreview() {
   } catch(error) { if(request===id) audioError.value=String(error); }
 }
 watch(edit,()=>{request++;preview.value=""},{deep:true});
-const docked = ref(false);
-const host = ref<HTMLElement>();
-let observer: ResizeObserver | undefined;
-async function resizeConsole() {
-  if(!host.value) return;
-  const r=host.value.getBoundingClientRect();
-  try {
-    await invoke("dock_sharex",{bounds:[r.x,r.y,r.width,r.height].map(n=>Math.round(n*devicePixelRatio))});
-  } catch(error) { releaseConsole(); message.error(String(error)); }
-}
-function releaseConsole() {
-  observer?.disconnect();
-  window.removeEventListener("scroll",resizeConsole,true);
-  docked.value=false;
-  void invoke("dock_sharex",{bounds:null});
-}
-async function embedConsole() {
-  await invoke("sharex_capture",{mode:"settings",workflow:null});
-  await new Promise(resolve=>setTimeout(resolve,900));
-  if (!document.querySelector(".capture-panel")) return;
-  docked.value=true;
-  await nextTick();
-  if (!host.value) return;
-  observer=new ResizeObserver(resizeConsole);
-  observer.observe(host.value);
-  window.addEventListener("scroll",resizeConsole,true);
-}
 async function install(tool:string) {
   await invoke("install_teacher_tool",{tool});
   message.success("安装完成，请重新使用工具");
@@ -153,18 +127,10 @@ async function convert() {
   finally { busy.value = false; }
 }
 const open = (url: string) => run(() => api.openAiSource(url));
-const workflow = ref("");
-const capture = (mode: string) => run(() => invoke("sharex_capture", { mode, workflow: mode === "workflow" ? workflow.value : null }));
-const captureActions = [
-  ["自定义区域", "region", "Ctrl+Shift+R"], ["滚动长截图", "scroll", "Ctrl+Shift+L"],
-  ["全屏截图", "screen", "Ctrl+Shift+F"], ["当前窗口", "window"], ["上次区域", "last"],
-];
-const shareXActions = [
-  ["图像编辑器", "editor"], ["屏幕取色", "picker"], ["屏幕标尺", "ruler"],
-  ["屏幕截图文件夹", "folder"], ["历史", "history"], ["图像历史记录", "images"],
-];
+
+
 onUnmounted(() => {
-  if(docked.value) releaseConsole();
+
   stopMetronome();
   window.clearInterval(timer);
   if (audio) void audio.close();
@@ -293,43 +259,7 @@ function bookFile(book: Book, kind: "html" | "epub") {
         <n-button text @click="open('https://ffmpeg.org/download.html')">FFmpeg 下载</n-button>
       </n-space>
     </n-card>
-    <div v-else-if="kind==='capture'" class="capture-panel">
-      <n-space>
-        <n-button type="primary" @click="docked ? releaseConsole() : run(embedConsole)">{{docked ? '分离控制台' : '嵌入 ShareX 完整控制台'}}</n-button>
-        <n-button @click="run(()=>install('capture'))">安装 ShareX</n-button>
-      </n-space>
-      <div v-if="docked" ref="host" style="height:calc(100vh - 160px);min-height:420px"></div>
-      <template v-else>
-      <n-card size="small" title="截图">
-        <n-space>
-          <n-button v-for="[label,mode,shortcut] in captureActions" :key="mode" @click="capture(mode)">
-            {{ label }}<kbd v-if="shortcut">{{ shortcut }}</kbd>
-          </n-button>
-        </n-space>
-        <p>体育智教窗口处于前台时，任何页面都可使用这些快捷键。在其他应用中截图，可在 ShareX 的「热键设置」中配置系统级快捷键。</p>
-      </n-card>
-      <n-card size="small" title="工具与历史">
-        <n-space><n-button v-for="[label,mode] in shareXActions" :key="mode" @click="capture(mode)">{{ label }}</n-button></n-space>
-      </n-card>
-      <n-card size="small" title="上传与工作流">
-        <n-space align="center">
-          <n-popconfirm @positive-click="capture('upload')">
-            <template #trigger><n-button>选择文件并上传</n-button></template>
-            选中的文件会发送到 ShareX 当前配置的上传目标。
-          </n-popconfirm>
-          <n-input v-model:value="workflow" maxlength="90" placeholder="ShareX 中的工作流名称" />
-          <n-button :disabled="!workflow.trim()" @click="capture('workflow')">运行工作流</n-button>
-        </n-space>
-        <p>工作流会按 ShareX 的配置执行，可能包含上传。截图后和上传后任务也由 ShareX 管理。</p>
-      </n-card>
-      <n-card size="small" title="ShareX 完整控制台">
-        <p>在 ShareX 中配置捕获后任务、上传后任务、目标、应用程序、任务、热键和自定义上传器，也可查看统计、调试、捐赠、关注 ShareX、Discord 和关于。</p>
-        <n-space>
-          <n-button type="primary" @click="capture('settings')">打开 ShareX 控制台</n-button>
-          <n-button text @click="open('https://github.com/ShareX/ShareX/releases')">ShareX 下载</n-button>
-        </n-space>
-      </n-card>
-    </template></div>
+    <CaptureDesk v-else-if="kind==='capture'" @install="run(()=>install('capture'))" />
     <n-card v-else size="small">
       <p>联合检索古登堡电子书与开放图书馆。部分书目仅提供出版信息或借阅入口。</p>
       <form class="book-search" @submit.prevent="search">

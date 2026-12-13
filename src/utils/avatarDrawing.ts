@@ -22,7 +22,7 @@ export function loadAvatarArt() {
 
 export function drawAvatar(
   canvas: HTMLCanvasElement, image: HTMLImageElement, energy: number, title: string, time: number,
-  character: AvatarCharacter, viseme?: number,
+  character: AvatarCharacter, viseme?: number, coach?: (ctx:CanvasRenderingContext2D)=>void,
 ) {
   const context = canvas.getContext("2d");
   if (!context) throw new Error("无法绘制数字人画面。");
@@ -39,8 +39,10 @@ export function drawAvatar(
   context.fillText(title || "体育课堂", 64, 118, 385);
   context.fillStyle = "#8ec0ab";
   context.font = "22px Microsoft YaHei, sans-serif";
-  context.fillText(character.label, 66, 168);
+  context.fillText(coach?"3D 体育教师":character.label, 66, 168);
 
+  if(coach) coach(context);
+  else {
   const scale = 450 / 512;
   const x = 468;
   const y = 45;
@@ -67,6 +69,7 @@ export function drawAvatar(
     }
   }
 
+  }
   context.strokeStyle = "#eab55b";
   context.lineWidth = 3;
   context.beginPath();

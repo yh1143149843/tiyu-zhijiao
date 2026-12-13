@@ -2,13 +2,14 @@ import PptxGenJS from "pptxgenjs";
 import JSZip from "jszip";
 
 /** Export the same artwork used by the preview as editable slide objects. */
-export async function exportPptx(slides: string[], fade = false) {
+export async function exportPptx(slides: string[], fade = false, notes: string[] = []) {
   const deck = new PptxGenJS();
   deck.layout = "LAYOUT_WIDE";
   const parse = new DOMParser();
   const units = 96;
-  for (const svg of slides) {
+  for (const [index,svg] of slides.entries()) {
     const slide = deck.addSlide();
+    if (notes[index]) slide.addNotes(notes[index]);
     for (const element of Array.from(parse.parseFromString(svg, "image/svg+xml").documentElement.children)) {
       const number = (name: string) => Number(element.getAttribute(name));
       const x = number("x") / units;

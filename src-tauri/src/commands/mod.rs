@@ -21,3 +21,5 @@ pub mod image_gen;
 pub mod smartedu;
 pub mod teacher_tools;
 pub mod avatar;
+
+pub mod update;

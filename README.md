@@ -59,3 +59,9 @@
 - 人声喊拍依赖系统中文语音。节拍器可调速度、拍号、音色与细分。
 - 图书查询联网访问古登堡和开放图书馆。开放图书馆的部分书目仅提供出版信息。
 - 赛事描述示例为“参赛队伍：甲校、乙校、丙校、丁校；双循环；2026-12-15 09:00；每场30分钟；2块场地”。按分号分隔参数。
+
+## Windows 0.6.3 更新与数字人
+
+首次从 0.6.2 或更早版本升级需手动安装。此后请先保存工作，再点击左下角“登录账号”右边的“更新”。应用检查 yh1143149843/tiyu-zhijiao 的最新正式 Release，校验 GitHub 提供的 SHA-256 和文件大小后静默安装并重启。提交源码不会触发升级。发布时将 Cargo、Tauri 和 scripts/windows-setup.nsi 的版本号一并递增，使用 vX.Y.Z 标签，上传 TiyuZhijiao-X.Y.Z-windows-x64-setup.exe（不超过 512 MiB），设为最新正式版。后续安装包须保留 /UPDATEPID 和 /D 参数支持。
+
+数字人使用 public/mpfb.glb 和本地 Rhubarb。构建时从 [Rhubarb 1.14.0](https://github.com/DanielSWolf/rhubarb-lip-sync/releases/tag/v1.14.0) 获取 Windows ZIP，核对 SHA-256 为 62fa416a8d5e382a3828ee4bef358ce520d0b4cabdeaea75a7ac266d098d1fe3。将解压后的 rhubarb.exe、LICENSE.md、完整 res 目录放在 NSIS 的 PAYLOAD 目录下的 rhubarb 子目录中，与主程序及 WebView2Loader.dll 一同打包。3D 角色依赖 WebGL 2，中文使用通用语音分析，可在生成前微调口型提前量。

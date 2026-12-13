@@ -1,0 +1,2 @@
+mpfb.glb from https://github.com/met4citizen/TalkingHead/tree/main/avatars (MPFB, CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/).
+Rhubarb Lip Sync: https://github.com/DanielSWolf/rhubarb-lip-sync (MIT, see tools/rhubarb/LICENSE.md).
