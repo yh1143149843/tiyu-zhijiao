@@ -20,7 +20,7 @@ import UpdateButton from "./components/UpdateButton.vue";
 import CaptureShortcuts from "./components/CaptureShortcuts.vue";
 import { navigation, orderedNavigation, savedNavigationOrder, teacherUtilities } from "./utils/navigation";
 import { accentColor, appearance, isDark } from "./stores/appearance";
-import { cloudSession } from "./stores/cloudSession";
+
 import { api } from "./api";
 
 const router = useRouter();
@@ -63,7 +63,8 @@ const activeKey = computed(() => {
   if (p.startsWith("/scores")) return "/scores";
   if (p.startsWith("/large-unit")) return "/large-unit";
   if (p.startsWith("/teaching-plans")) return "/teaching-plans";
-  if (p.startsWith("/teaching-summaries")) return "/teaching-summaries";
+  if (p.startsWith("/teaching-summaries")) return "/teaching-plans";
+  if (["/image-gen","/avatar","/vidu","/extensions"].includes(p)) return "/extensions";
   if (p.startsWith("/electives")) return "/electives";
   if (p.startsWith("/teams")) return "/teams";
   if (p.startsWith("/analytics")) return "/analytics";
@@ -91,40 +92,48 @@ function onMenuSelect(key: string) {
           <WorkbenchReminders /><TitleStrip />
         <n-layout has-sider style="height: calc(100vh - 36px)">
           <n-layout-sider
+            class="work-sider"
             bordered
             :native-scrollbar="false"
             collapse-mode="width"
-            :collapsed-width="64"
+            :collapsed-width="48"
             :width="200"
             :collapsed="collapsed"
             show-trigger
             @collapse="collapsed = true"
             @expand="collapsed = false"
           >
-            <div class="sidebar">
-            <div class="logo">{{ collapsed ? "体" : "体育智教" }}</div>
-            <n-menu
-              :collapsed="collapsed"
-              :collapsed-width="64"
-              :collapsed-icon-size="20"
-              :options="menuOptions"
-              v-model:expanded-keys="expandedGroups"
-              :value="activeKey"
-              :root-indent="12"
-              :indent="12"
-              :item-props="() => ({ style: { margin: '0', padding: '0 4px' } })"
-              @update:value="onMenuSelect"
-            />
-            <CaptureShortcuts :collapsed="collapsed" />
-            <div v-if="!collapsed" class="account-row"><router-link to="/cloud-sync" class="account-entry">{{ cloudSession ? "同步账号" : "登录账号" }}</router-link><UpdateButton /></div>
-            <router-link to="/settings" class="settings-entry" :class="{ active: activeKey === '/settings' }" aria-label="设置" title="设置">
-              <span class="settings-orb" aria-hidden="true">⚙</span>
-              <span v-if="!collapsed">设置</span>
-            </router-link>
+            <div class="sidebar" :class="{ 'is-collapsed': collapsed }">
+              <div class="sidebar-body" :inert="collapsed">
+                <div class="logo">体育智教</div>
+                <n-menu
+                  :options="menuOptions"
+                  v-model:expanded-keys="expandedGroups"
+                  :value="activeKey"
+                  :root-indent="12"
+                  :indent="12"
+                  :item-props="() => ({ style: { margin: '0', padding: '0 4px' } })"
+                  @update:value="onMenuSelect"
+                />
+                <CaptureShortcuts :collapsed="collapsed" />
+                <div class="account-row"><router-link to="/cloud-sync" class="account-entry">账号管理</router-link><UpdateButton /></div>
+              </div>
+              <router-link to="/settings" class="settings-entry" :class="{ active: activeKey === '/settings' }" aria-label="设置" title="设置">
+                <span class="settings-orb" aria-hidden="true">⚙</span>
+                <span class="settings-label">设置</span>
+              </router-link>
             </div>
           </n-layout-sider>
           <n-layout content-style="padding: 24px; overflow: auto">
             <!-- key=route.path:路由切换强制重建组件,防止"教学计划/总结"等共用组件残留上一页数据 -->
+            <nav v-if="['/teaching-plans','/teaching-summaries','/large-unit','/ppt-master'].includes(route.path)" class="section-tabs">
+              <template v-if="route.path.startsWith('/teaching-')">
+                <strong>教学档案</strong><router-link to="/teaching-plans">教学计划</router-link><router-link to="/teaching-summaries">教学总结</router-link>
+              </template>
+              <template v-else>
+                <strong>智能备课</strong><router-link to="/large-unit">体育大单元教学设计</router-link><router-link to="/ppt-master">PPT Master</router-link>
+              </template>
+            </nav>
             <router-view :key="route.path" />
           </n-layout>
         </n-layout>
@@ -143,13 +152,36 @@ body,
 }
 
 .sidebar { display: flex; flex-direction: column; height: calc(100vh - 36px); overflow: hidden; }
-.sidebar .n-menu { min-height: 0; overflow-y: auto; }
-.sidebar .n-menu { flex: 1; }
+.work-sider.n-layout-sider {
+  --slide: 240ms cubic-bezier(.25,.8,.25,1);
+  transition: width var(--slide), min-width var(--slide), max-width var(--slide), flex-basis var(--slide);
+}
+/* Keep labels on one line as the outer rail slides. */
+.sidebar-body { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 199px; }
+.sidebar .n-menu { flex: 1; min-height: 0; overflow-y: auto; }
+.sidebar-body, .settings-label {
+  white-space: nowrap;
+  transition: opacity 130ms ease 90ms, visibility 0s 90ms;
+}
+.is-collapsed .sidebar-body, .is-collapsed .settings-label {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 85ms ease, visibility 0s 85ms;
+}
 .account-row {display:flex;align-items:center;gap:3px;flex:none}
 .account-entry { flex-shrink: 0; padding: 7px 16px; color: #35705a; }
 .settings-entry { flex-shrink: 0; margin: 0 8px 8px; padding: 8px; display: flex; align-items: center; gap: 9px; color: #23463b; text-decoration: none; border-radius: 10px; }
 .settings-entry:hover, .settings-entry.active { background: #e8f0eb; }
 .settings-orb { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; color: white; background: linear-gradient(135deg, #146750, #5552a1 60%, #a5416a); }
+.settings-entry { transition: margin var(--slide); }
+.settings-orb { flex: none; transition: width var(--slide), height var(--slide), font-size var(--slide); }
+.is-collapsed .settings-entry { margin-inline: 4px; }
+.is-collapsed .settings-orb { width: 24px; height: 24px; font-size: 12px; }
+@media (prefers-reduced-motion: reduce) {
+  .work-sider.n-layout-sider, .sidebar .sidebar-body, .sidebar .settings-entry,
+  .sidebar .settings-orb, .sidebar .settings-label { transition: none; }
+}
 :root { color-scheme:light; --ty-surface:#fff; --ty-text:#22312d; --ty-border:#dce6df; --ty-weekend:#b33b41; --ty-tint:color-mix(in srgb,var(--ty-accent) 10%,var(--ty-surface)); }
 :root[data-color-mode=dark] { color-scheme:dark; --ty-surface:#202522; --ty-text:#e5eee8; --ty-border:#3a4840; --ty-weekend:#ff9494; }
 :root[data-font-color=high] { --ty-text:#111; }
@@ -174,4 +206,8 @@ body,
   white-space: nowrap;
   overflow: hidden;
 }
+.section-tabs {display:flex;align-items:center;gap:8px;margin-bottom:16px}
+.section-tabs strong {font-size:18px;margin-right:12px}
+.section-tabs a {text-decoration:none;color:var(--ty-text);padding:7px 14px;border-radius:9px}
+.section-tabs a:hover,.section-tabs a.router-link-active {background:var(--ty-tint);color:var(--ty-accent)}
 </style>

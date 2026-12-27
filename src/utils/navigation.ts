@@ -10,9 +10,8 @@ export const teacherUtilities = [
 export const navigation = [
   { key: "teaching", label: "教学工作", entries: [
     { key: "/materials", label: "备课资料" },
-    { key: "/large-unit", label: "体育大单元教学设计" },
-    { key: "/teaching-plans", label: "教学计划" },
-    { key: "/teaching-summaries", label: "教学总结" },
+    { key: "/large-unit", label: "智能备课" },
+    { key: "/teaching-plans", label: "教学档案" },
     { key: "/electives", label: "扬长课" },
     { key: "/teams", label: "训练队" },
   ] },
@@ -23,14 +22,12 @@ export const navigation = [
     { key: "/analytics", label: "数据中心" },
   ] },
   { key: "tools", label: "教师工具", entries: [
+    { key: "/extensions", label: "扩展中心" },
     { key: "/ppt-master", label: "PPT Master" },
-    { key: "/image-gen", label: "AI 生图" },
-    { key: "/avatar", label: "离线数字人" },
     { key: "/sports-drawing", label: "体育绘图" },
     { key: "/tournament", label: "赛事编排" },
     { key: "/convert", label: "文档转换" },
     ...teacherUtilities,
-    { key: "/cloud-sync", label: "联网同步" },
   ] },
 ];
 

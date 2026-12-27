@@ -349,6 +349,19 @@ pub async fn recognize_schedule_photo(source_path: String) -> Result<serde_json:
     tauri::async_runtime::spawn_blocking(move || {
         use base64::{engine::general_purpose::STANDARD, Engine};
         use std::os::windows::process::CommandExt;
+        if let Some(python) = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from)
+            .map(|p| p.join("TiyuZhijiao/schedule-ocr/Scripts/python.exe")).filter(|p|p.is_file()) {
+            let run = std::process::Command::new(python)
+                .args(["-I","-X","utf8","-c",include_str!("schedule_photo.py"),&source_path])
+                .creation_flags(0x08000000).output();
+            if let Ok(out)=run {
+                if out.status.success() {
+                    if let Ok(grid)=serde_json::from_slice::<serde_json::Value>(&out.stdout) {
+                        if grid["words"].as_array().is_some_and(|v|!v.is_empty()){return Ok(grid);}
+                    }
+                }
+            }
+        }
         let script = include_str!("schedule_ocr.ps1").trim_start_matches('\u{feff}');
         let script = format!("& {{ {script} }} $env:TIYU_SCHEDULE_PHOTO");
         let encoded = STANDARD.encode(script.encode_utf16().flat_map(u16::to_le_bytes).collect::<Vec<_>>());

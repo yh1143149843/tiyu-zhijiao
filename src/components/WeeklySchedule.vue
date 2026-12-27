@@ -9,7 +9,8 @@ const cells = computed(() => Object.fromEntries(populated.value.map(cell => [key
 const visibleDays = computed(() => ["周一","周二","周三","周四","周五","周六","周日"]
   .map((label, index) => ({ label, v: index + 1 }))
   .filter(day => props.editing || day.v <= 5 || populated.value.some(cell => cell.day_of_week === day.v)));
-const displayPeriods = computed(() => Math.max(props.editing ? props.periods ?? 8 : 8, ...populated.value.map(cell => cell.period), ...props.blanks.map(blank => blank.after)));
+const times=computed(()=>props.blanks.find(b=>b.periodTimes)?.periodTimes);
+const displayPeriods = computed(() => Math.max(props.editing ? props.periods ?? 8 : times.value ? Math.max(...Object.keys(times.value).map(Number)) : 8, ...populated.value.map(cell => cell.period), ...props.blanks.map(blank => blank.after)));
 function blanksAfter(period: number) {
   const rows = new Map<string, ScheduleBlank>();
   for (const blank of props.blanks.filter(item => item.after === period)) {
@@ -32,10 +33,10 @@ const activity = (row: ScheduleBlank, day: number) => row.cells?.find(cell => ce
         <table class="week">
           <thead><tr><th scope="col">节次</th><th v-for="d in visibleDays" :key="d.v" scope="col">{{ d.label }}</th></tr></thead>
           <tbody>
-            <tr v-if="showMorning" class="time-block"><th scope="row">上午</th><td :colspan="visibleDays.length">—</td></tr>
+            <tr v-if="showMorning && !times" class="time-block"><th scope="row">上午</th><td :colspan="visibleDays.length">—</td></tr>
             <template v-for="period in [0, ...Array.from({length:displayPeriods}, (_, i) => i + 1)]" :key="period">
               <tr v-if="period > 0">
-                <th scope="row">第{{ period }}节</th>
+                <th scope="row">第{{ period }}节<small v-if="times?.[period]" style="display:block;font-size:.8em">{{times[period]}}</small></th>
                 <td v-for="d in visibleDays" :key="d.v" :style="cellStyle?.(d.v, period)">
                   <slot name="cell" :day="d.v" :period="period">
                   <button type="button" class="edit-hit" :aria-label="`${d.label}第${period}节`" @click="emit('edit', d.v, period)" />
@@ -72,8 +73,8 @@ const activity = (row: ScheduleBlank, day: number) => row.cells?.find(cell => ce
                   </td>
                 </template>
               </tr>
-              <tr v-if="period === noonAfter && showNoon" class="time-block"><th scope="row">中午</th><td :colspan="visibleDays.length">—</td></tr>
-              <tr v-if="period === noonAfter" class="time-block"><th scope="row">下午</th><td :colspan="visibleDays.length">—</td></tr>
+              <tr v-if="!times && period === noonAfter && showNoon" class="time-block"><th scope="row">中午</th><td :colspan="visibleDays.length">—</td></tr>
+              <tr v-if="!times && period === noonAfter" class="time-block"><th scope="row">下午</th><td :colspan="visibleDays.length">—</td></tr>
             </template>
           </tbody>
         </table>

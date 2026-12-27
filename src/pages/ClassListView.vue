@@ -123,11 +123,11 @@ function confirmDelete(row: ClassItem) {
 }
 
 const columns: DataTableColumns<ClassItem> = [
-  { title: "班级", key: "name", minWidth: 140 },
+  { title: "班级", key: "name", width: "10%" },
   {
     title: "年级",
     key: "grade",
-    width: 130,
+    width: "9%",
     render(row) {
       const g = row.grade ?? "";
       if (!g) return h("span", { style: "color:#d03050" }, "未设置");
@@ -137,37 +137,35 @@ const columns: DataTableColumns<ClassItem> = [
       return g;
     },
   },
-  { title: "学期", key: "semester", width: 100 },
-  { title: "在班人数", key: "student_count", width: 85 },
+  { title: "学期", key: "semester", width: "10.5%" },
+  { title: "在班人数", key: "student_count", width: "9.5%" },
   {
     title: "班主任",
     key: "teacher",
-    minWidth: 140,
     render(row) {
       const t = row.teacher_name ?? "";
       const p = row.teacher_phone ?? "";
       if (!t && !p) return h("span", { style: "color:#bbb" }, "—");
-      return h("span", {}, `${t}${p ? "  " + p : ""}`);
+      return h("div", [t, p ? h("small", { style: "display:block;font-size:12px" }, p) : null]);
     },
   },
   {
     title: "辅导员",
     key: "counselor",
-    minWidth: 140,
     render(row) {
       const t = row.counselor_name ?? "";
       const p = row.counselor_phone ?? "";
       if (!t && !p) return h("span", { style: "color:#bbb" }, "—");
-      return h("span", {}, `${t}${p ? "  " + p : ""}`);
+      return h("div", [t, p ? h("small", { style: "display:block;font-size:12px" }, p) : null]);
     },
   },
-  { title: "最近录入", key: "last_score_date", width: 100 },
+  { title: "最近录入", key: "last_score_date", width: "13.5%" },
   {
     title: "操作",
     key: "actions",
-    width: 210,
+    width: 182,
     render(row) {
-      return h(NSpace, { size: 6 }, {
+      return h(NSpace, { size: 5, wrap: false }, {
         default: () => [
           h(
             NButton,
@@ -201,6 +199,9 @@ onMounted(load);
     </n-space>
 
     <n-data-table
+      class="class-table"
+      size="small"
+      table-layout="fixed"
       :columns="columns"
       :data="rows"
       :loading="loading"
@@ -246,3 +247,20 @@ onMounted(load);
     </n-modal>
   </div>
 </template>
+
+<style scoped>
+.class-table :deep(.n-data-table-th),
+.class-table :deep(.n-data-table-td) {
+  padding: 10px 6px;
+  overflow-wrap: anywhere;
+}
+.class-table :deep(.n-button) {
+  padding: 0 8px;
+  font-size: 13px;
+}
+.class-table :deep(.n-data-table-td:nth-last-child(2)) {
+  white-space: nowrap;
+  font-size: min(14px, 1em);
+  font-variant-numeric: tabular-nums;
+}
+</style>

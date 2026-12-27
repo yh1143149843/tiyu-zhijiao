@@ -1,3 +1,4 @@
+import {invoke} from "@tauri-apps/api/core";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
@@ -5,7 +6,7 @@ export type Shape = "A"|"B"|"C"|"D"|"E"|"F"|"G"|"H"|"X";
 const visemes:Record<Shape,string>={A:"PP",B:"SS",C:"E",D:"aa",E:"O",F:"U",G:"FF",H:"nn",X:"sil"};
 
 export async function loadCoach(){
-  const {scene:model}=await new GLTFLoader().loadAsync("/mpfb.glb");
+  const {scene:model}=await new GLTFLoader().parseAsync(await invoke<ArrayBuffer>("avatar_model"),"");
   const scene=new THREE.Scene();
   const camera=new THREE.PerspectiveCamera(29,1,0.01,10);
   camera.position.set(0,1.51,1.28);

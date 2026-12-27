@@ -70,7 +70,8 @@ pub async fn lip_sync(request: tauri::ipc::Request<'_>) -> Result<serde_json::Va
         let bundled=std::env::current_exe().ok().and_then(|p|p.parent().map(|d|d.join("tools/rhubarb/rhubarb.exe")));
         let installed=std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from)
             .map(|d|d.join("TiyuZhijiao/rhubarb/Rhubarb-Lip-Sync-1.14.0-Windows/rhubarb.exe"));
-        let exe=bundled.into_iter().chain(installed).find(|p|p.is_file()).ok_or("未安装 Rhubarb 口型引擎")?;
+        let extension=super::extensions::avatar_path()?.join("rhubarb/rhubarb.exe");
+        let exe=Some(extension).into_iter().chain(bundled).chain(installed).find(|p|p.is_file()).ok_or("未安装 Rhubarb 口型引擎")?;
         let mut nonce=[0;8];
         getrandom::fill(&mut nonce).map_err(|e|e.to_string())?;
         let dir=std::env::temp_dir().join(format!("ty-lips-{:016x}",u64::from_le_bytes(nonce)));

@@ -27,8 +27,8 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown, true));
 </script>
 
 <template>
-  <n-dropdown trigger="click" placement="right-end" :options="options" @select="capture">
-    <n-button class="capture-entry" size="small" quaternary aria-label="截图菜单" title="截图菜单">{{ collapsed ? "截图" : "▣ 截图" }}</n-button>
+  <n-dropdown v-if="!collapsed" trigger="click" placement="right-end" :options="options" @select="capture">
+    <n-button class="capture-entry" size="small" quaternary aria-label="截图菜单" title="截图菜单">▣ 截图</n-button>
   </n-dropdown>
 </template>
 

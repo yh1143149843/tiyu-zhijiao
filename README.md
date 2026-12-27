@@ -1,10 +1,22 @@
-# 体育智教 0.6.0
+# 体育智教 0.6.4
+
+## Windows 安装
+
+先下载 [主程序](https://github.com/yh1143149843/tiyu-zhijiao/releases/download/v0.6.4/TiyuZhijiao-0.6.4-windows-x64-setup.exe)，保存工作、关闭旧版后覆盖安装。建议先在设置中备份。主程序不包含大型模型。已有离线对话模型继续保留。日常更新仅下载主程序安装包，扩展单独维护。
+
+在「教师工具 → 扩展中心」点击下载并安装，也可以从 v0.6.4 手动安装后重新检测。
+
+- avatar-1 包含 MPFB 和 Rhubarb，需 WebGL 2。高阶 LatentSync 环境另配。
+- image-1 包含 stable-diffusion.cpp Windows Vulkan x64 引擎。使用前请阅读 [模型许可](https://huggingface.co/Comfy-Org/stable-diffusion-1.5)，安装时另下载约 2 GB，失败可重试。若无法访问 Hugging Face，可将已取得的 v1-5-pruned-emaonly-fp16.safetensors 放到 %LOCALAPPDATA%\TiyuZhijiao\sd\sd15.safetensors 后重新运行安装包，程序会校验。亦可接入已有 ComfyUI。
+- 扩展构建使用 scripts/extension.nsi，指定 OUTPUT、ENGINE，数字人另指定 AVATAR。生图引擎来自 leejet/stable-diffusion.cpp 的 sd-master-22b3fe8-bin-win-vulkan-x64.zip，数字人使用 Rhubarb 1.14.0。重新发布扩展时需同步更新 extensions.rs 中的版本地址与 SHA256。
+
+
 
 面向中小学体育教师的 Windows 离线工作台。支持导入周课表、管理班级名单、录入体测成绩、查询标准和浏览原创备课资源。
 
 ## 下载与手机入口
 
-- [Windows x64 安装包与 Android APK](https://github.com/yh1143149843/tiyu-zhijiao/releases/latest)
+- [Windows x64 安装包](https://github.com/yh1143149843/tiyu-zhijiao/releases/latest)
 - [手机端 · 安卓 / iPhone](https://yh1143149843.github.io/tiyu-zhijiao/) · 首次联网打开，显示「离线可用」后即可断网使用。
 
 手机端可添加到主屏幕。工作台支持查课表、管理班级名单、录入原始成绩、按年级查询国家体育标准，以及查阅教学设计、翻阅课件和学习任务单。教学计划和教学总结可以离线新建、编辑、搜索和按年月归档。数据保留在当前手机，可用手机端 JSON 手动备份或迁移到另一台设备。Android 也可从 Release 下载 APK，iPhone 可用以上网页入口。
@@ -29,7 +41,7 @@
 
 ## 离线功能与可选组件
 
-课表、班级、体测、标准表和备课资料可离线使用。联网查询仍需要网络。Windows 轻量安装包适合优先下载使用工作台。需要直接离线对话时，选择同一发布页的 Windows 含 AI 安装包。Windows 含 AI 安装包随附 Qwen2.5-1.5B-Instruct（Apache-2.0）和 llama.cpp（MIT）。安装后，打开「AI 助手」并选择「本机模型」，即可离线对话或查询本机工作台。首次提问需要加载模型。联网查询和云端服务商需要网络。安卓与手机网页暂未内置模型。PDF 转 Word、Excel、PPT 或 PNG 需要 Python 和 `tools/install_document_tools.ps1` 安装的本机组件。Office 转 PDF 用 LibreOffice 或已安装的 Office/WPS。
+课表、班级、体测、标准表和备课资料可离线使用。联网查询仍需要网络。离线对话可用 tools/install_local_ai.ps1 配置。PDF 转 Word、Excel、PPT 或 PNG 需要 Python 和 `tools/install_document_tools.ps1` 安装的本机组件。Office 转 PDF 用 LibreOffice 或已安装的 Office/WPS。
 
 ## 升级与备份
 
@@ -49,7 +61,7 @@
 
 - PPTX 普通导出和淡入切换可在 Windows 版离线完成，导出的文字和形状可编辑。
 - 图书查询联网使用古腾堡官方目录，包含精选书目和简繁体匹配。阅读和下载由官方网页提供。
-- AI 生图需要本机 ComfyUI 和兼容模型。NVIDIA x64 Windows 可使用源码中的 `scripts/install_local_image_ai.ps1`（安装包中位于 `tools`），下载过程支持续传并核对 SHA256。下载完成后，在「教师工具 → AI 生图」启动引擎。便携版和模型需另行下载。
+旧版说明：- AI 生图需要本机 ComfyUI 和兼容模型。NVIDIA x64 Windows 可使用源码中的 `scripts/install_local_image_ai.ps1`（安装包中位于 `tools`），下载过程支持续传并核对 SHA256。下载完成后，在「教师工具 → AI 生图」启动引擎。便携版和模型需另行下载。
 
 ## Windows 0.6.2 教师工具
 
@@ -64,4 +76,4 @@
 
 首次从 0.6.2 或更早版本升级需手动安装。此后请先保存工作，再点击左下角“登录账号”右边的“更新”。应用检查 yh1143149843/tiyu-zhijiao 的最新正式 Release，校验 GitHub 提供的 SHA-256 和文件大小后静默安装并重启。提交源码不会触发升级。发布时将 Cargo、Tauri 和 scripts/windows-setup.nsi 的版本号一并递增，使用 vX.Y.Z 标签，上传 TiyuZhijiao-X.Y.Z-windows-x64-setup.exe（不超过 512 MiB），设为最新正式版。后续安装包须保留 /UPDATEPID 和 /D 参数支持。
 
-数字人使用 public/mpfb.glb 和本地 Rhubarb。构建时从 [Rhubarb 1.14.0](https://github.com/DanielSWolf/rhubarb-lip-sync/releases/tag/v1.14.0) 获取 Windows ZIP，核对 SHA-256 为 62fa416a8d5e382a3828ee4bef358ce520d0b4cabdeaea75a7ac266d098d1fe3。将解压后的 rhubarb.exe、LICENSE.md、完整 res 目录放在 NSIS 的 PAYLOAD 目录下的 rhubarb 子目录中，与主程序及 WebView2Loader.dll 一同打包。3D 角色依赖 WebGL 2，中文使用通用语音分析，可在生成前微调口型提前量。
+旧版说明：数字人使用 public/mpfb.glb 和本地 Rhubarb。构建时从 [Rhubarb 1.14.0](https://github.com/DanielSWolf/rhubarb-lip-sync/releases/tag/v1.14.0) 获取 Windows ZIP，核对 SHA-256 为 62fa416a8d5e382a3828ee4bef358ce520d0b4cabdeaea75a7ac266d098d1fe3。将解压后的 rhubarb.exe、LICENSE.md、完整 res 目录放在 NSIS 的 PAYLOAD 目录下的 rhubarb 子目录中，与主程序及 WebView2Loader.dll 一同打包。3D 角色依赖 WebGL 2，中文使用通用语音分析，可在生成前微调口型提前量。

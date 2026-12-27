@@ -247,7 +247,7 @@ async function pickPhoto() {
     const mime = extension === "png" ? "image/png" : extension === "bmp" ? "image/bmp" : "image/jpeg";
     const [grid, image] = await Promise.all([api.recognizeSchedulePhoto(path), api.readFileBase64(path)]);
     const draft = recognizeGrid(grid);
-    photoImage.value = `data:${mime};base64,${image}`;
+    photoImage.value = grid.preview ? "data:image/jpeg;base64,"+grid.preview : `data:${mime};base64,${image}`;
     replaceWeek.value = false;
     if (!draft.cells.length) {
       message.warning("未识别出课程。请裁掉课表外的内容，使用正拍、边框完整的周课表照片或截图。");
@@ -266,6 +266,7 @@ async function importPhoto() {
   if (!draft || parsing.value) return;
   parsing.value = true;
   try {
+    if(draft.cells.some(c=>!c.subject.trim())) {message.warning("请补齐空白课程名称或移除对应行");return;}
     await api.importSchedulePhoto(draft.cells, draft.blanks.filter(blank => blank.text.trim()), replaceWeek.value);
     reviewPhoto.value = false;
     editing.value = false;
@@ -405,10 +406,10 @@ onUnmounted(() => {
 
     <n-modal v-model:show="reviewPhoto" preset="card" title="核对照片识别结果" style="width:min(1200px, 95vw)">
       <div v-if="photoDraft" class="photo-review">
-        <figure><img :src="photoImage" alt="待识别的原始课表照片" /></figure>
+        <figure><img :src="photoImage" alt="课表照片" /><div inert><WeeklySchedule :lessons="photoDraft.cells" :blanks="photoDraft.blanks" /></div></figure>
         <div class="photo-rows">
-        <p>对照原图，补齐漏识别的课程，核对科目、班级与时间。</p>
-        <n-checkbox v-model:checked="replaceWeek">替换整张周课表（包含间隔）</n-checkbox>
+        <p>识别到 {{ photoDraft.cells.length }} 节课，请对照原图核对星期、节次、科目、班级与时间。</p>
+        <n-checkbox v-model:checked="replaceWeek">按照片替换整张周课表（清除原课表，保留照片中的空白和间隔）</n-checkbox>
         <p v-if="!replaceWeek">当前模式只更新已列出的星期和节次，其余课程会保留。</p>
         <n-button size="small" @click="addPhotoCell()">补一节课程</n-button>
         <n-space v-for="(cell, index) in photoDraft.cells" :key="index" style="margin-bottom:8px" :wrap="true">
@@ -420,7 +421,7 @@ onUnmounted(() => {
           <n-button size="small" quaternary @click="photoDraft.cells.splice(index, 1)">移除</n-button>
         </n-space>
         <n-space v-for="(blank, index) in photoDraft.blanks" :key="'break-' + index" style="margin-top:8px">
-          <span>第 {{ blank.after }} 节后</span>
+          <span>{{blank.after ? "第 "+blank.after+" 节后" : "第 1 节前"}}</span>
           <n-input v-model:value="blank.text" placeholder="间隔安排" />
         </n-space>
         </div>

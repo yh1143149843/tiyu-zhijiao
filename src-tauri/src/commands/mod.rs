@@ -23,3 +23,4 @@ pub mod teacher_tools;
 pub mod avatar;
 
 pub mod update;
+pub mod extensions;

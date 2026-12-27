@@ -240,6 +240,7 @@ export interface ScheduleParseResult {
 
 /** 课表空格行(在某节课后插入的空白备注行) */
 export interface ScheduleBlank {
+  periodTimes?: Record<number,string>;
   after: number;
   text: string;
   cells?: ScheduleCellPayload[];

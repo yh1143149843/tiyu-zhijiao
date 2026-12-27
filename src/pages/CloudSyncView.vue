@@ -129,7 +129,7 @@ function exchangeTeaching(uploading: boolean) {
 
 <template>
   <main style="max-width:740px;margin:auto">
-    <h2>联网同步</h2>
+    <h2>账号管理</h2>
     <n-alert type="info">同一同步项目与账号可以交换数据。离线时仍可使用本机功能。</n-alert>
     <n-card style="margin-top:14px">
       <form v-if="!loggedIn" @submit.prevent="login">

@@ -38,6 +38,7 @@ const router = createRouter({
     { path: "/materials", component: MaterialsView },
     { path: "/tournament", component: TournamentView },
     { path: "/ppt-master", component: () => import("../pages/PptMasterView.vue") },
+    { path: "/extensions", component: () => import("../pages/ExtensionsView.vue") },
     { path: "/image-gen", component: () => import("../pages/ImageGenView.vue") },
     { path: "/avatar", alias: "/vidu", component: () => import("../pages/LocalAvatarView.vue") },
     { path: "/sports-drawing", component: SportsDrawingView },
